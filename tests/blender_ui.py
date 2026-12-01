@@ -2,6 +2,7 @@
 
 import math
 import importlib
+import json
 import os
 from pathlib import Path
 import traceback
@@ -81,6 +82,11 @@ def steps():
                 break
         assert seen_step and not session.failed and session.status.startswith("Completed"), session.detail
         assert "Visual review" in session.review_text and not session.visual
+        assert bpy.ops.agama.copy_quality.poll()
+        report = json.loads(session.quality_json)
+        assert report["status"] == "completed" and not report["remaining"]
+        assert report["usage"]["estimated_usd"] == 0 and report["checkpoints"]
+        assert "0 open checks" in session.quality_summary
         asset_name = session.detail
         assert len(bpy.data.collections[asset_name].objects[0].modifiers) == 1
         with ctx.temp_override(window=window, area=area):

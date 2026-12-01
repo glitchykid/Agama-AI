@@ -6,6 +6,7 @@ from pathlib import Path
 
 from contracts.v2.agent_contract import deviations, positive_vec, validate_targets
 from contracts.v1.contract import PlanError
+from contracts.v2.quality import assess
 from .providers import Reply, V1
 
 GUIDE = (Path(__file__).resolve().parents[1] / "contracts/v2/planner.md").read_text(encoding="utf-8")
@@ -57,7 +58,12 @@ def dimensional_decision(state):
     """Solve the declared bounds from measurements. Asset names never select a generator."""
     rows = {r["id"]: r for r in state["observation"]}
     targets, shapes = assembly(state["prompt"], state["initial"])
+    if shapes and state.get("quality_requested"):
+        for target in targets:
+            target["base_shape"] = shapes[target["id"]]
     missing = [t for t in targets if t["id"] not in rows]
+    faults = assess(targets, state["observation"])
+    original_ids = {r["id"] for r in state["initial"]}
     commands = []
     if missing:
         stage, reason = "blockout", "Lay out the requested part primitives."
@@ -72,15 +78,16 @@ def dimensional_decision(state):
                     rotation_deg=[0] * 3,
                 )
             )
-    elif not state["history"] or state["issues"] or not state["detailed"]:
-        stage = "repair" if state["issues"] else "detail"
-        reason = (
-            "Fit the parts to their measured extents." if state["issues"] else "Finish the exposed edges."
-        )
+    elif faults or not state["detailed"]:
+        stage = "repair" if faults else "detail"
+        reason = "Correct " + ", ".join(sorted(faults))[:140] if faults else "Finish the exposed edges."
         for target in targets:
             key = target["id"]
             r = rows[key]
-            if deviations([dict(target, mirror_of=None)], [r]) or not state["history"]:
+            if any(r.get("health", {}).values()):
+                commands.append(command("mesh.clean", object=key))
+                continue
+            if deviations([dict(target, mirror_of=None)], [r]):
                 if min(r["size"]) <= 0:
                     raise PlanError("invalid_brief", "Cannot resize a flat part with this solver")
                 commands.append(
@@ -92,23 +99,31 @@ def dimensional_decision(state):
                         rotation_deg=r["rotation"],
                     )
                 )
+            elif key + "/symmetry" in faults and target["mirror_of"] in rows:
+                # Align misplaced parts first. A later inspection can isolate residual shape errors.
+                partner = next(t for t in targets if t["id"] == target["mirror_of"])
+                if not deviations([dict(partner, mirror_of=None)], [rows[partner["id"]]]):
+                    commands.append(command("mesh.fit_mirror", object=key, source=partner["id"]))
             if stage == "detail":
-                if r["kind"] == "MESH" and not r["modified"]:
+                if key not in original_ids and r["kind"] == "MESH" and not r["modified"]:
                     commands.append(command("modifier.bevel", object=key, width=0.015, segments=2))
-                elif not commands:
-                    commands.append(
-                        command(
-                            "object.transform",
-                            object=key,
-                            location=r["location"],
-                            scale=r["scale"],
-                            rotation_deg=r["rotation"],
-                        )
-                    )
+        if stage == "detail" and not commands:
+            # A read-only checkpoint can also trigger the optional Phase 04 review.
+            commands.append(command("object.measure", object=targets[0]["id"]))
     else:
         stage, reason = "finish", "Measured part bounds meet the dimensional brief."
+    if stage == "repair" and not commands:
+        if state["targets"]:
+            raise PlanError(
+                "needs_review", "No supported local repair for " + ", ".join(sorted(faults))[:140]
+            )
+        stage, reason = "detail", "Inspect unresolved features before requesting manual review."
+        commands.append(command("object.measure", object=targets[0]["id"]))
+    if state.get("last_error") and commands == state.get("last_commands"):
+        raise PlanError("no_progress", "The available strategy already failed")
     parts = [t["id"] for t in targets]
-    steps = [] if stage == "finish" else [{"stage": stage, "parts": parts, "goal": reason}]
+    affected = sorted({c["args"].get("object", c["args"].get("id")) for c in commands})
+    steps = [] if stage == "finish" else [{"stage": stage, "parts": affected, "goal": reason}]
     if stage in ("blockout", "repair") and not state["detailed"]:
         steps.append(
             {"stage": "detail", "parts": parts, "goal": "Finish the exposed edges after fitting the parts."}

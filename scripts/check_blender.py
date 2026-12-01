@@ -74,6 +74,10 @@ def check(blender, ui=False, planner=None, agent=None, vision=False):
                     online=True, timeout=800 if agent == "live" else 120)
                 if agent == "brief":
                     shutil.copyfile(temp / "diagnostic-sheet.png", ROOT / "dist/diagnostic-sheet.png")
+            if agent == "brief":
+                with planning_server("demo") as repair_pairing:
+                    env.update(repair_pairing)
+                    run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_quality.py", online=True)
         shutil.copyfile(archive, ROOT / "dist" / filename)
     print(f"Verified package: {ROOT / 'dist' / filename}")
 

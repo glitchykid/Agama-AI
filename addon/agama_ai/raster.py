@@ -66,12 +66,17 @@ def project(tris, colors, direction, material, deadline):
     return rgb_frame(canvas), rgb_frame(wire)
 
 
-def render(snapshot):
+def unpack(snapshot):
     packet = np.frombuffer(base64.b64decode(snapshot, validate=True), dtype="<f4").reshape(-1, 14)
     if not 0 < len(packet) <= 4000 or not np.isfinite(packet).all():
         raise ValueError("Invalid diagnostic mesh")
     triangles = packet[:, :9].reshape(-1, 3, 3).astype(float)
     colors = packet[:, 9:]
+    return triangles, colors
+
+
+def render(snapshot):
+    triangles, colors = unpack(snapshot)
     deadline = time.monotonic() + 4
     front, _ = project(triangles, colors, (0, -1, 0), False, deadline)
     side, _ = project(triangles, colors, (1, 0, 0), False, deadline)

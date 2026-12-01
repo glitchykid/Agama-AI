@@ -1,0 +1,13 @@
+[
+  {"case":"damaged pedestal","brief":"Pedestal: base cube 1x1x1 at 0,0,0",
+   "parts":[["base",[0,0,0],[1,1,1]]],"damage":"topology",
+   "expected":["base/loose_vertices","base/degenerate_faces","base/inconsistent_winding_edges"]},
+  {"case":"colliding sensors with missing cap",
+   "brief":"Sensors: left cube 1x1x1 at -1,0,0; right cube 1x1x1 at 1,0,0 mirror left; cap cube 0.2x0.2x0.2 at 0,0,2",
+   "parts":[["left",[-1,0,0],[1,1,1]],["right",[-0.8,0.1,0.1],[1,1,1.8]]],"damage":"layout",
+   "expected":["cap/missing","left+right/contacts","right/size_z","right/symmetry"]},
+  {"case":"asymmetric bookends",
+   "brief":"Bookends: left cube 1x1x1 at -1,0,0; right cube 1x1x1 at 1,0,0 mirror left",
+   "parts":[["left",[-1,0,0],[1,1,1]],["right",[1,0,0],[1,1,1]]],"damage":"corner",
+   "expected":["right/symmetry"]}
+]

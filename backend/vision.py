@@ -7,6 +7,8 @@ import zlib
 
 from contracts.v1.contract import PlanError, decode_json, fields, require
 from contracts.v2.agent_contract import deviations
+from contracts.v2.quality import front_silhouette as silhouette
+from contracts.v2.quality import MIN_FRONT_IOU, iou
 
 SIDE = 128
 VIEWS = ("front_clay", "side_clay", "material", "wire")
@@ -51,28 +53,6 @@ def png(raw, width=SIDE, height=SIDE):
     )
 
 
-def silhouette(raw):
-    # Compare foreground on a plain background after removing translation and uniform scale.
-    bg = raw[:3]
-    mask = {
-        (i % SIDE, i // SIDE)
-        for i in range(SIDE * SIDE)
-        if max(abs(raw[3 * i + k] - bg[k]) for k in range(3)) > 22
-    }
-    if not mask or sum(x in (0, SIDE - 1) or y in (0, SIDE - 1) for x, y in mask) > SIDE // 2:
-        return None
-    xs, ys = zip(*mask)
-    w, h = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
-    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
-    scale = max(w, h) / 48
-    return {
-        (x, y)
-        for x in range(48)
-        for y in range(48)
-        if (round(cx + (x - 23.5) * scale), round(cy + (y - 23.5) * scale)) in mask
-    }
-
-
 def measured(job, images):
     findings = []
     advice = {
@@ -103,8 +83,8 @@ def measured(job, images):
     if "reference" in images:
         b = silhouette(images["reference"])
         if a and b:
-            overlap = len(a & b) / len(a | b)
-            if overlap < 0.78:
+            overlap = iou(a, b)
+            if overlap < MIN_FRONT_IOU:
                 missing, excess = b - a, a - b
                 difference = missing if len(missing) >= len(excess) else excess
                 x, y = zip(*difference)

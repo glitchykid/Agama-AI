@@ -12,6 +12,9 @@ from mathutils.kdtree import KDTree
 from . import agent_contract as ac
 from .contract import PlanError, require
 from .modeling import HANDLERS, Job
+from .inspector import geometry_health
+from .mesh_quality import check_contacts, clean_mesh, fit_mirror
+from . import quality
 
 MEMORY_BYTES = 64 * 1024 * 1024
 BASE_CORNERS = 4096
@@ -133,6 +136,7 @@ def inspect_asset(context, asset):
     graph = context.evaluated_depsgraph_get()
     rows, stamps = [], []
     clouds = {}
+    surfaces = {}
     total_triangles = total_vertices = 0
     for key, obj in sorted(objects.items()):
         evaluated = obj.evaluated_get(graph)
@@ -145,19 +149,29 @@ def inspect_asset(context, asset):
                 "Evaluated mesh budget exceeded",
             )
             mesh.calc_loop_triangles()
+            require(len(mesh.loop_triangles) > 0, "No evaluated triangles")
             total_triangles += len(mesh.loop_triangles)
             total_vertices += len(mesh.vertices)
             require(
                 total_triangles <= ac.MAX_TRIANGLES and total_vertices <= ac.MAX_TRIANGLES * 3,
                 "Evaluated asset budget exceeded",
             )
+            health = dict.fromkeys(quality.HEALTH, 0)
+            profile = "other"
             if obj.type == "MESH":
-                require(all(p.area > 1e-12 for p in obj.data.polygons), "Degenerate editable face")
+                if len(obj.data.vertices) in (8, 32):
+                    profile = quality.primitive_profile([tuple(v.co) for v in obj.data.vertices],
+                                                        [len(p.vertices) for p in obj.data.polygons])
+                report = geometry_health(obj.data)
+                require(report["finite_coordinates"], "Non-finite base coordinates")
+                health.update({k: report[k] for k in quality.HEALTH if k in report})
+                health["non_manifold_interior"] = report["non_manifold_edges"] - report["boundary_edges"]
             coords = [tuple(evaluated.matrix_world @ v.co) for v in mesh.vertices]
             require(all(math.isfinite(x) for v in coords for x in v), "Invalid evaluated coordinates")
             low = [min(v[i] for v in coords) for i in range(3)]
             high = [max(v[i] for v in coords) for i in range(3)]
             center = [(a + b) / 2 for a, b in zip(low, high)]
+            surfaces[key] = (coords, [tuple(t.vertices) for t in mesh.loop_triangles])
             clouds[key] = [tuple(a - b for a, b in zip(v, center)) for v in coords]
             rows.append(
                 {
@@ -166,6 +180,7 @@ def inspect_asset(context, asset):
                     "size": [b - a for a, b in zip(low, high)],
                     "center": center,
                     "mirror_matches": [],
+                    "health": health, "contacts": [], "unchecked_contacts": [], "primitive_profile": profile,
                     "location": list(obj.location),
                     "rotation": list(map(math.degrees, obj.rotation_euler)),
                     "scale": list(obj.scale),
@@ -195,6 +210,7 @@ def inspect_asset(context, asset):
         finally:
             evaluated.to_mesh_clear()
     check_reflections(rows, clouds)
+    check_contacts(rows, surfaces)
     ac.observations(rows)
     stamp = hashlib.sha256(repr((root.session_uid if root else None, rows, stamps)).encode()).hexdigest()
     return rows, stamp
@@ -302,19 +318,27 @@ def tint(job, object, color):
     HANDLERS["material.assign"](job, object, key)
 
 
+def measure(job, object):
+    # The mandatory post-batch inspector collects evaluated measurements for this part.
+    require(object in job.objects, "Cannot measure a foreign part")
+
+
 ENGINE = {k: v for k, v in HANDLERS.items() if k in ac.TOOLS}
 ENGINE.update(
     {
         "curve.create": curve_create,
         "curve.set_point": set_point,
         "mesh.offset_vertex": offset_vertex,
+        "mesh.clean": clean_mesh,
+        "object.measure": measure,
+        "mesh.fit_mirror": fit_mirror,
         "modifier.solidify": solidify,
         "material.tint": tint,
     }
 )
 
 
-def apply_batch(context, asset, task, revision, decision, expected_stamp):
+def apply_batch(context, asset, task, revision, decision, expected_stamp, *, targets=None, audit=None, visual=None):
     root = root_for(context.scene, asset)
     rows, stamp = inspect_asset(context, asset)
     digest = hashlib.sha256(json.dumps(decision, sort_keys=True).encode()).hexdigest()
@@ -326,6 +350,19 @@ def apply_batch(context, asset, task, revision, decision, expected_stamp):
         require(last_task != task or revision > last_revision, "Conflicting checkpoint revision")
     require(stamp == expected_stamp, "Asset changed while the planner was working", "stale_checkpoint")
     ac.validate_decision(decision, rows)
+    goals = targets if targets is not None else decision["targets"]
+    for cmd in decision["commands"]:
+        if cmd["tool"] == "mesh.fit_mirror":
+            args = cmd["args"]
+            require(
+                any(t["id"] == args["object"] and t["mirror_of"] == args["source"] for t in goals),
+                "Mirror fit requires a declared reference partner",
+            )
+    before_ids = {row["id"] for row in rows}
+    baseline = quality.assess(goals, rows)
+    visual_before = visual(context, asset) if visual and rows else {}
+    if audit is not None:
+        audit.update(before=baseline, visual_before=visual_before)
     objects = owned(context.scene, root)
     job = Batch(asset, root, objects)
     step = 0
@@ -333,7 +370,11 @@ def apply_batch(context, asset, task, revision, decision, expected_stamp):
     try:
         for step, cmd in enumerate(decision["commands"]):
             tool, args = cmd["tool"], cmd["args"]
-            job.prepare(args.get("object"), tool.startswith("mesh.") or tool in ("material.tint", "curve.set_point"))
+            job.prepare(
+                args.get("object"), tool.startswith("mesh.") or tool in ("material.tint", "curve.set_point")
+            )
+            if tool == "mesh.fit_mirror":
+                context.view_layer.update()
             ENGINE[tool](job, **args)
             require(
                 sum(units(o) for o in job.objects.values()) <= MEMORY_BYTES,
@@ -344,6 +385,16 @@ def apply_batch(context, asset, task, revision, decision, expected_stamp):
             context.scene.collection.children.link(job.root)
         context.view_layer.update()
         rows, stamp = inspect_asset(context, asset)
+        candidate = quality.assess(goals, rows)
+        visual_after = visual(context, asset) if visual else {}
+        rejection = quality.compare(
+            baseline, candidate, before_ids, decision["stage"], visual_before, visual_after
+        )
+        if audit is not None:
+            audit.update(
+                before=baseline, candidate=candidate, visual_before=visual_before, visual_after=visual_after
+            )
+        require(not rejection, rejection or "Quality regression", "quality_rejected")
         require(time.monotonic() - started <= 5, "Checkpoint time limit exceeded")
         job.root["agama_checkpoint"] = json.dumps([task, revision, digest, stamp])
     except Exception as exc:
@@ -352,10 +403,16 @@ def apply_batch(context, asset, task, revision, decision, expected_stamp):
         restored, restored_stamp = inspect_asset(context, asset)
         require(restored_stamp == expected_stamp, "Checkpoint restoration could not be verified")
         message = str(exc) if isinstance(exc, PlanError) else "Blender tool failed"
+        if audit is not None:
+            audit.update(accepted=False, reason=message, retained=baseline, retained_visual=visual_before)
         return restored, restored_stamp, f"Step {step} {decision['commands'][step]['tool']}: {message}"[:200]
     for old in set(job.replaced.values()):
         drop_data(old)
     for mat in job.previous_finishes.union(job.materials.values()):
         if not mat.users:
             bpy.data.materials.remove(mat)
+    if audit is not None:
+        audit.update(
+            accepted=True, reason=decision["reason"], retained=candidate, retained_visual=visual_after
+        )
     return rows, stamp, None

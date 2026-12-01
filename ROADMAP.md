@@ -16,6 +16,10 @@ Phase 03 implements bounded incremental planning, actual Blender feedback, per-b
 
 Opt-in multi-view diagnostic images, PNG references, silhouette checks and a structured multimodal critique feed the checkpoint planner. Credentialed evaluation of style, material and semantic findings remains open. [Acceptance suite](docs/visual-review.md)
 
+## Phase 05 · Self-correction
+
+The quality engine compares each candidate with its retained checkpoint. The regression suite checks local repairs on damaged editable assets, rollback on geometric and visual regressions, and bounded termination. Credentialed evaluation of the semantic reviewer and autonomous repairs on held-out free-text requests remains open. [Repair scenarios and limits](docs/self-correction.md)
+
 ## Later product milestones
 
 - Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.

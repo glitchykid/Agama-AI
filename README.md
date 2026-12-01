@@ -10,7 +10,7 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**Phase 04 · pre-alpha, version 0.4.0.** The iterative agent can inspect four diagnostic images of its own geometry and compare them to an optional reference. A per-task opt-in enables the review. The planner receives measured discrepancies alongside advisory visual findings. The local solver supports silhouette comparison without a model key. Live style and material critique requires a configured multimodal model and remains unverified. [Visual review setup and limits](docs/visual-review.md)
+**Phase 05 · pre-alpha, version 0.5.0.** The iterative agent measures defects, proposes local repairs and compares each candidate with its last checkpoint. Blender restores regressions before acknowledging a step. Reproducible damaged assets exercise topology repair, intersecting and missing components, symmetry and a conflicting reference. The panel exposes the retained quality report. Free-text semantic review and live multimodal assessment require a configured provider and remain unverified. [Self-correction guide](docs/self-correction.md) · [Visual review setup](docs/visual-review.md)
 
 ## Build and install
 
@@ -20,18 +20,18 @@ Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. B
 python scripts/check_blender.py --blender blender
 ```
 
-This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.4.0.zip`.
+This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.5.0.zip`.
 
 To build only, create `dist` if needed and run Blender directly.
 
 ```sh
 python -c "from pathlib import Path; Path('dist').mkdir(exist_ok=True)"
 blender --command extension build --source-dir addon/agama_ai --output-dir dist
-blender --command extension validate dist/agama_ai-0.4.0.zip
+blender --command extension validate dist/agama_ai-0.5.0.zip
 ```
 
 1. In Blender, open **Edit → Preferences → Get Extensions**.
-2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.4.0.zip`.
+2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.5.0.zip`.
 3. Ensure **Agama AI** is enabled in **Preferences → Add-ons**. [Blender 4.5 installation guide](https://docs.blender.org/manual/en/4.5/editors/preferences/extensions.html)
 
 ## Choose a planner
@@ -109,6 +109,8 @@ The [architecture notes](docs/architecture.md) describe the path from provider t
 The extension manifest specifies GPL-3.0-or-later and the ZIP includes the extension source and license text. Public distribution is pending owner and licensing review. Future hosted capabilities are intended to be subscription-based. The independent service and website have separate licensing decisions ahead. Pricing and payment terms are open. [Blender licensing FAQ](https://www.blender.org/support/faq/)
 
 ## Русский
+
+В Phase 05 режим **Dimensional brief** исправляет дефекты по размерному описанию. Чтобы повторить проверку, сдвиньте одну из созданных деталей, включите **Edit active Agama asset** и повторно отправьте исходное описание. Кнопка **Copy quality report** копирует измерения до и после каждого шага и причину остановки. [Пример с парными подставками](docs/self-correction.md)
 
 В Phase 04 для анализа силуэта и сравнения с PNG-референсом включите **Share diagnostic images for this task**. [Руководство](docs/visual-review.md)
 

@@ -93,6 +93,8 @@ For iterative planning, select **Autonomous AI** with a live provider or **Dimen
 
 For visual tasks, configure a Chat Completions model that accepts low-detail image inputs and JSON output. Both rate variables apply to planning and critique. [Visual review and live acceptance](../docs/visual-review.md)
 
+Iterative clients can negotiate checkpoint assessment with `quality: true` on `POST /v2/tasks`. Supply full health and contact observations in feedback. The snapshot then includes repair count, follow-up cost, the request verdict and its evidence. A live finish invokes a separate metered semantic review. Limits are shared across the task. Pair extension 0.5 with the server from the same revision. [Self-correction protocol and limits](../docs/self-correction.md)
+
 ## API v1
 
 The launcher binds to `127.0.0.1:8765`. Override the port with `python -m backend --port 8766` and set the same local port in Blender. Every endpoint requires `Authorization: Bearer <pairing token>`. The server checks the direct loopback peer and Host, rejects browser Origin and forwarding headers, disables proxy-header trust and has no CORS or public API docs. Run a single process for one developer.

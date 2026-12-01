@@ -21,9 +21,12 @@ from contracts.v2.agent_contract import (
 )
 from .providers import ProviderError
 from .task_planner import decide
+from .request_review import check_request
 from . import vision
+from contracts.v2 import quality
 
 MAX_ESTIMATED_USD = 0.20
+MAX_FOLLOWUP_USD = 0.08
 
 
 @dataclass
@@ -55,6 +58,13 @@ class AgentTask:
     review_requested: bool = False
     review_stage: str = "first"
     review: dict | None = None
+    quality_requested: bool = False
+    repairs: int = 0
+    followup_usd: float = 0.0
+    fit: float | None = None
+    request_check: str = "pending"
+    request_evidence: str = ""
+    checked_revision: int = -1
 
     def stop(self, state, error=None):
         self.state, self.finished, self.error = state, time.monotonic(), error
@@ -63,6 +73,18 @@ class AgentTask:
     def snapshot(self, key, cfg):
         return {
             "version": 2,
+            **(
+                {
+                    "assessment": {
+                        "repairs": self.repairs,
+                        "request_check": self.request_check,
+                        "evidence": self.request_evidence,
+                        "followup_usd": self.followup_usd,
+                    }
+                }
+                if self.quality_requested
+                else {}
+            ),
             **({"visual_review": self.review} if self.review_requested else {}),
             "job_id": key,
             "status": self.state,
@@ -93,6 +115,10 @@ class AgentTask:
             "last_commands": self.last_commands,
             "last_error": self.last_error,
             "previous_plan": self.work_plan,
+            "quality_residuals": quality.assess(self.targets, self.observation),
+            "confirmed_reference_iou": self.fit,
+            "request_evidence": self.request_evidence,
+            "quality_requested": self.quality_requested,
             **({"visual_review": self.review} if self.review else {}),
         }
 
@@ -108,15 +134,23 @@ async def advance(job, provider, cfg, images=None):
             while job.calls < MAX_ROUNDS:
                 job.calls += 1
                 state = job.context()
-                reply = await decide(provider, cfg, state, MAX_ESTIMATED_USD - job.usd)
+                followup = bool(job.targets or job.editing or job.history)
+                remaining = MAX_ESTIMATED_USD - job.usd
+                if followup:
+                    remaining = min(remaining, MAX_FOLLOWUP_USD - job.followup_usd)
+                reply = await decide(provider, cfg, state, remaining)
                 if reply.input_tokens is None or reply.output_tokens is None:
                     job.usage_known = False
                     raise PlanError("usage_missing", "Provider usage required for budget enforcement")
                 job.input_tokens += reply.input_tokens
                 job.output_tokens += reply.output_tokens
-                job.usd += (
+                spent = (
                     reply.input_tokens * (cfg.input_rate or 0) + reply.output_tokens * (cfg.output_rate or 0)
                 ) / 1_000_000
+                job.usd += spent
+                if followup:
+                    job.followup_usd += spent
+                require(job.followup_usd <= MAX_FOLLOWUP_USD, "Follow-up cost limit reached", "cost_budget")
                 require(job.usd <= MAX_ESTIMATED_USD, "Task cost limit reached", "cost_budget")
                 try:
                     raw = reply.plan.encode()
@@ -126,6 +160,16 @@ async def advance(job, provider, cfg, images=None):
                     action = decode_json(raw)
                     validate_decision(action, job.observation)
                     check_scope(action["steps"], job.targets or action["targets"])
+                    for cmd in action["commands"]:
+                        if cmd["tool"] == "mesh.fit_mirror":
+                            require(
+                                any(
+                                    t["id"] == cmd["args"]["object"]
+                                    and t["mirror_of"] == cmd["args"]["source"]
+                                    for t in (job.targets or action["targets"])
+                                ),
+                                "Undeclared mirror source",
+                            )
                     stage = action["stage"]
                     if not job.targets:
                         require(action["targets"], "Declare measurable part targets first")
@@ -143,11 +187,41 @@ async def advance(job, provider, cfg, images=None):
                             "Inspect a successful blockout first",
                         )
                     if stage == "finish":
-                        require(not job.review_requested or job.review is not None, "Inspect diagnostic images first")
                         require(
-                            job.detailed and not state["issues"] and job.last_error is None,
+                            not job.review_requested or job.review is not None,
+                            "Inspect diagnostic images first",
+                        )
+                        require(
+                            job.detailed
+                            and not state["issues"]
+                            and not state["quality_residuals"]
+                            and job.last_error is None,
                             "Inspect a successful detail or repair and meet every target before finishing",
                         )
+                        if job.fit is not None and job.fit < quality.MIN_FRONT_IOU:
+                            if cfg.provider == "demo":
+                                job.stop("failed", "needs_review")
+                                return
+                            raise PlanError(
+                                "reference_mismatch", "Confirmed front reference overlap is below 78%"
+                            )
+                        if job.quality_requested:
+                            if cfg.provider == "demo":
+                                job.request_check = "brief_verified"
+                                job.request_evidence = (
+                                    "Observed parts meet the declared shapes and dimensional constraints."
+                                )
+                            else:
+                                if job.checked_revision == job.revision:
+                                    job.stop("failed", "needs_review")
+                                    return
+                                await check_request(job, provider, cfg, MAX_ESTIMATED_USD, MAX_FOLLOWUP_USD)
+                                job.checked_revision = job.revision
+                                if job.request_check == "repairable":
+                                    continue
+                                if job.request_check != "supported":
+                                    job.stop("failed", "needs_review")
+                                    return
                         job.stop("completed")
                         return
                     require(
@@ -156,11 +230,28 @@ async def advance(job, provider, cfg, images=None):
                     )
                     if not job.targets:
                         job.targets = action["targets"]
+                    correcting = (
+                        quality.assess(job.targets, job.observation)
+                        or job.request_check == "repairable"
+                        or (job.fit is not None and job.fit < quality.MIN_FRONT_IOU)
+                    )
+                    if stage == "repair" or ((job.editing or job.revision) and correcting):
+                        if job.repairs >= quality.MAX_REPAIRS:
+                            job.stop("failed", "repair_budget")
+                            return
+                        job.repairs += 1
                     job.revision += 1
                     job.work_plan = action["steps"]
                     job.state, job.decision = "awaiting_blender", action
                     return
                 except (PlanError, UnicodeError) as exc:
+                    if getattr(exc, "code", None) in (
+                        "cost_budget",
+                        "iteration_budget",
+                        "usage_missing",
+                        "invalid_request_review",
+                    ):
+                        raise
                     job.history.append({"rejected": str(exc)[:160]})
             job.stop("failed", "iteration_budget")
     except asyncio.CancelledError:
@@ -170,6 +261,8 @@ async def advance(job, provider, cfg, images=None):
         job.usage_known = False
         job.stop("failed", "task_timeout")
     except PlanError as exc:
+        if exc.code == "needs_review":
+            job.request_check, job.request_evidence = "uncertain", str(exc)[:200]
         job.stop("failed", exc.code)
     except ProviderError as exc:
         job.usage_known = False
@@ -223,6 +316,9 @@ def install(app, cfg, tasks, admit):
             review = data.get("review_requested", False) if type(data) is dict else False
             require(type(review) is bool, "Invalid review consent")
             extra = set()
+            if type(data) is dict and "quality" in data:
+                extra.add("quality")
+                require(type(data["quality"]) is bool, "Invalid quality negotiation")
             if type(data) is dict and "review_requested" in data:
                 extra.add("review_requested")
                 if review and "review_stage" in data:
@@ -234,6 +330,8 @@ def install(app, cfg, tasks, admit):
             require(type(key) is str and re.fullmatch(r"[a-f0-9]{32}", key), "Invalid ID")
             require(type(data["prompt"]) is str and 0 < len(data["prompt"].strip()) <= 512, "Invalid prompt")
             observations(data["observation"])
+            if data.get("quality"):
+                require(all("health" in row for row in data["observation"]), "Missing technical inspection")
             require(
                 type(data["editing"]) is bool and data["editing"] == bool(data["observation"]),
                 "Invalid scope",
@@ -250,8 +348,14 @@ def install(app, cfg, tasks, admit):
         else:
             admit()
             job = tasks[key] = AgentTask(
-                fingerprint, data["prompt"], data["observation"], data["editing"], data["observation"],
-                review_requested=review, review_stage=stage
+                fingerprint,
+                data["prompt"],
+                data["observation"],
+                data["editing"],
+                data["observation"],
+                review_requested=review,
+                review_stage=stage,
+                quality_requested=data.get("quality", False),
             )
             schedule(job)
         return job.snapshot(key, cfg)
@@ -262,11 +366,32 @@ def install(app, cfg, tasks, admit):
         data = await body(request, vision.LIMIT if job.review_requested else MAX_MESSAGE)
         try:
             visual = type(data) is dict and "images" in data
-            fields(data, ("job_id", "revision", "observation", "error", *(("images",) if visual else ())))
+            has_fit = type(data) is dict and "reference_iou" in data
+            fields(
+                data,
+                (
+                    "job_id",
+                    "revision",
+                    "observation",
+                    "error",
+                    *(("images",) if visual else ()),
+                    *(("reference_iou",) if has_fit else ()),
+                ),
+            )
+            if has_fit:
+                require(
+                    job.quality_requested
+                    and job.review_requested
+                    and type(data["reference_iou"]) in (float, int)
+                    and 0 <= data["reference_iou"] <= 1,
+                    "Invalid confirmed visual measurement",
+                )
             require(not visual or job.review_requested, "Image sharing was not requested")
             require(data["job_id"] == key, "Unexpected task")
             integer(1, MAX_ROUNDS)(data["revision"])
             observations(data["observation"])
+            if job.quality_requested:
+                require(all("health" in row for row in data["observation"]), "Missing technical inspection")
             error = data["error"]
             require(error is None or type(error) is str and 0 < len(error) <= 200, "Invalid step error")
         except ValueError:
@@ -277,8 +402,12 @@ def install(app, cfg, tasks, admit):
         if job.state != "awaiting_blender" or job.revision != data["revision"]:
             raise HTTPException(409, "stale_checkpoint")
         action = job.decision
-        expected = (job.review_requested and job.review is None and error is None and
-                    (job.review_stage == "first" or action["stage"] == "detail"))
+        expected = (
+            job.review_requested
+            and job.review is None
+            and error is None
+            and (job.review_stage == "first" or action["stage"] == "detail")
+        )
         if expected != visual:
             raise HTTPException(422, "unexpected_visual_evidence")
         try:
@@ -290,7 +419,28 @@ def install(app, cfg, tasks, admit):
             ids.update(c["args"]["id"] for c in action["commands"] if "id" in c["args"])
         if ids != {r["id"] for r in data["observation"]}:
             raise HTTPException(409, "checkpoint_parts_changed")
+        if job.quality_requested:
+            if error and data["observation"] != job.observation:
+                raise HTTPException(409, "checkpoint_not_restored")
+            if job.fit is not None and (not has_fit or (error and data["reference_iou"] != job.fit)):
+                raise HTTPException(409, "visual_checkpoint_changed")
+            if not error:
+                baseline = quality.assess(job.targets, job.observation)
+                candidate = quality.assess(job.targets, data["observation"])
+                # The first local reference measurement has no server-side baseline yet.
+                stage = "detail" if has_fit and job.fit is None else action["stage"]
+                regression = quality.compare(
+                    baseline,
+                    candidate,
+                    {r["id"] for r in job.observation},
+                    stage,
+                    {"front_iou": job.fit} if job.fit is not None else {},
+                    {"front_iou": data["reference_iou"]} if has_fit else {},
+                )
+                if regression:
+                    raise HTTPException(409, "checkpoint_quality_rejected")
         job.last_ack = fingerprint
+        job.fit = data.get("reference_iou", job.fit)
         job.last_commands, job.last_error = action["commands"], error
         job.observation = data["observation"]
         job.history.append(
@@ -305,6 +455,10 @@ def install(app, cfg, tasks, admit):
         )
         job.detailed |= action["stage"] == "detail" and error is None
         job.decision = None
+        executions = [h for h in job.history if "applied" in h]
+        if error and len(executions) >= 2 and executions[-2]["applied"] is False:
+            job.stop("failed", "no_progress")
+            return job.snapshot(key, cfg)
         schedule(job, images)
         return job.snapshot(key, cfg)
 

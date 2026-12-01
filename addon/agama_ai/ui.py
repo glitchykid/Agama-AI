@@ -1,6 +1,7 @@
 """Viewport UI. Only the main thread applies plans to their originating scene."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import json
 import textwrap
 import time
 from uuid import uuid4
@@ -10,7 +11,8 @@ from bpy.app.translations import pgettext_iface as iface
 from bpy.app.handlers import persistent
 
 from . import agent_contract as ac
-from .diagnostics import snapshot, reference_frame
+from .diagnostics import snapshot, reference_frame, reference_guard
+from . import quality
 from .agent_engine import apply_batch, inspect_asset, root_for
 from .contract import PlanError, fields, integer, number, require
 from .execution import execute_plan
@@ -44,6 +46,13 @@ class Pending:
     review_stage: str = "detail"
     reviewed_revision: int = 0
     reference: str | None = None
+    visual_guard: object = None
+    audits: list = field(default_factory=list)
+    assessment: dict = field(default_factory=dict)
+    visual_review: dict | None = None
+    usage: dict = field(default_factory=dict)
+    prompt: str = ""
+    outcome: str = "running"
 
 
 _pending = None
@@ -114,12 +123,52 @@ def review_text(report, revision):
     return "\n".join(lines)
 
 
+def show_quality(session, job, state):
+    job.outcome = state
+    latest = job.audits[-1] if job.audits else {}
+    remaining = dict(latest.get("retained", quality.assess(job.targets or [], job.observation or [])))
+    fit = latest.get("retained_visual", {}).get("front_iou")
+    if fit is not None and fit < quality.MIN_FRONT_IOU:
+        remaining["reference/front_iou_shortfall"] = quality.MIN_FRONT_IOU - fit
+    if job.mode == "agent" and job.assessment.get("request_check") in ("uncertain", "repairable"):
+        remaining["request/unresolved"] = 1
+    report = {
+        "task": job.job_id,
+        "prompt": job.prompt,
+        "status": state,
+        "targets": job.targets,
+        "checkpoints": job.audits,
+        "remaining": remaining,
+        "assessment": job.assessment,
+        "visual_review": job.visual_review,
+        "usage": job.usage,
+    }
+    session.quality_json = json.dumps(report, indent=2, ensure_ascii=False)
+    verdict = job.assessment.get("request_check", "pending")
+    session.quality_summary = iface("Quality · {count} open checks · {repairs} repairs · {verdict}").format(
+        count=len(remaining), repairs=job.assessment.get("repairs", 0), verdict=verdict
+    )
+
+
 def agent_step(ctx, session, job, reply):
+    require(type(reply) is dict and "assessment" in reply, "Use a Phase 05 development server")
+    result = reply.pop("assessment")
+    fields(result, ("repairs", "request_check", "evidence", "followup_usd"))
+    integer(0, quality.MAX_REPAIRS)(result["repairs"])
+    require(
+        result["request_check"] in ("pending", "brief_verified", "supported", "repairable", "uncertain")
+        and type(result["evidence"]) is str
+        and len(result["evidence"]) <= 200,
+        "Invalid request assessment",
+    )
+    number(0, 1e8)(result["followup_usd"])
+    job.assessment = result
     if job.review_requested:
         require(type(reply) is dict and "visual_review" in reply, "Server lacks visual review support")
         report = reply.pop("visual_review")
         if report is not None:
             session.review_text = review_text(report, job.reviewed_revision)
+            job.visual_review = report
         elif job.reviewed_revision and reply.get("status") not in ("failed", "cancelled"):
             raise PlanError("missing_review", "Expected a visual review of the submitted images")
     fields(reply, ("version", "job_id", "provider", "status", "revision", "decision", "targets", "error", "usage"))
@@ -137,9 +186,11 @@ def agent_step(ctx, session, job, reply):
     if usage["estimated_usd"] is not None or reply["status"] not in ("failed", "cancelled"):
         number(0, 100)(usage["estimated_usd"])
     show_usage(session, usage)
+    job.usage = usage
     if reply["status"] in ("failed", "cancelled"):
         code = reply["error"]
         require(code is None or type(code) is str and len(code) <= 64, "Invalid agent error")
+        show_quality(session,job,code or "cancelled")
         raise PlanError("planning_failed", ERRORS.get(code, code or "Cancelled"))
     integer(1, ac.MAX_ROUNDS)(reply["revision"])
     ac.validate_targets(reply["targets"])
@@ -148,7 +199,13 @@ def agent_step(ctx, session, job, reply):
     if reply["status"] == "completed":
         rows, stamp = inspect_asset(ctx, job.asset)
         require(job.detailed and job.error is None and reply["decision"] is None and job.revision == reply["revision"]
-                and job.stamp == stamp and not ac.deviations(job.targets, rows), "Unverified completion")
+                and job.stamp == stamp and not ac.deviations(job.targets, rows)
+                and not quality.assess(job.targets, rows)
+                and result["request_check"] == ("brief_verified" if job.mode == "brief" else "supported"),
+                "Unverified completion")
+        if job.visual_guard:
+            require(job.visual_guard(ctx,job.asset)["front_iou"] >= quality.MIN_FRONT_IOU, "Unresolved confirmed visual defect")
+        show_quality(session,job,"completed")
         session.status = iface("Completed · {parts} parts · {triangles} triangles").format(
             parts=len(rows), triangles=sum(r["triangles"] for r in rows))
         session.detail = root_for(ctx.scene, job.asset).name
@@ -178,6 +235,10 @@ def agent_step(ctx, session, job, reply):
     if not job.error and len(decision["steps"]) > 1:
         session.detail += " " + iface("Next: {goal}").format(goal=decision["steps"][1]["goal"])
     feedback = {"job_id": job.job_id, "revision": job.revision, "observation": job.observation, "error": job.error}
+    show_quality(session, job, "running")
+    visual = job.audits[-1].get("retained_visual",{})
+    if "front_iou" in visual:
+        feedback["reference_iou"] = visual["front_iou"]
     if job.review_requested and not job.reviewed_revision and job.error is None and (
         job.review_stage == "first" or stage == "detail"
     ):
@@ -220,6 +281,8 @@ def poll_result():
                     raise PlanError("context_changed", "Return to Object Mode and submit a new request")
                 bpy.ops.agama.apply_plan('EXEC_DEFAULT', True)
     except (ValueError, RuntimeError, OSError) as exc:
+        if job.asset and job.outcome == "running":
+            show_quality(session, job, getattr(exc, "code", "execution_failed"))
         session.failed, session.status, session.detail = True, iface("Generation failed"), str(exc)[:160]
     stop_pending(cancel=session.failed)
     refresh()
@@ -227,6 +290,9 @@ def poll_result():
 
 
 class AGAMA_PG_session(bpy.types.PropertyGroup):
+    aligned: bpy.props.BoolProperty(name="Enforce aligned front silhouette", options={'SKIP_SAVE'})
+    quality_json: bpy.props.StringProperty(options={'SKIP_SAVE'})
+    quality_summary: bpy.props.StringProperty(options={'SKIP_SAVE'})
     mode: bpy.props.EnumProperty(name="Planner", items=[
         ('OFFLINE', "Offline demo", "Fixed decorative dagger, no network"),
         ('AGENT', "Autonomous AI", "Plan and refine a prop with the server language model"),
@@ -266,6 +332,7 @@ class AGAMA_OT_generate(bpy.types.Operator):
     def execute(self, context):
         session = context.window_manager.agama_session
         session.status = iface("Generating demo")
+        session.quality_json = session.quality_summary = ""
         session.review_text = ""
         session.detail = ""
         session.usage = session.cost = ""
@@ -298,6 +365,7 @@ class AGAMA_OT_request(bpy.types.Operator):
         global _pending
         session = context.window_manager.agama_session
         session.usage = session.cost = session.detail = ""
+        session.quality_json = session.quality_summary = ""
         session.review_text = ""
         try:
             if not bpy.app.online_access:
@@ -311,6 +379,7 @@ class AGAMA_OT_request(bpy.types.Operator):
             asset, rows, stamp = None, None, ""
             review = mode in ("agent", "brief") and session.visual
             reference = None
+            guard = None
             if mode in ("agent", "brief"):
                 asset = key
                 if session.refine:
@@ -321,21 +390,25 @@ class AGAMA_OT_request(bpy.types.Operator):
                 rows, stamp = inspect_asset(context, asset)
                 require(bool(rows) == session.refine, "Unexpected asset scope")
                 request = {"job_id": key, "mode": mode, "prompt": session.prompt,
-                           "editing": session.refine, "observation": rows}
+                           "editing": session.refine, "observation": rows, "quality":True}
                 if review:
                     request["review_requested"] = True
                     request["review_stage"] = session.review_stage
                     if session.reference_path:
                         reference = reference_frame(session.reference_path)
+                    if session.aligned:
+                        require(reference, "Select a front reference first")
+                        guard = reference_guard(reference)
             else:
                 request = {"job_id": key, "mode": mode, "prompt": session.prompt,
                            "inspection": planning_summary(context.active_object) if session.share else []}
             client = PlanningProcess(request, session.token, session.port)
             _pending = Pending(key, mode, context.scene.session_uid, context.window.as_pointer(),
                                client, time.monotonic(), asset=asset, observation=rows, stamp=stamp,
-                               token=session.token, port=session.port, has_blockout=bool(rows),
-                               review_requested=review, review_stage=session.review_stage, reference=reference)
+                               token=session.token, port=session.port, has_blockout=bool(rows), prompt=session.prompt,
+                               review_requested=review, review_stage=session.review_stage, reference=reference, visual_guard=guard)
             session.visual = False
+            session.aligned = False
             if not bpy.app.timers.is_registered(poll_result):
                 bpy.app.timers.register(poll_result, first_interval=0.1)
         except (ValueError, OSError, RuntimeError) as exc:
@@ -351,6 +424,8 @@ class AGAMA_OT_cancel(bpy.types.Operator):
     bl_label = "Cancel"
 
     def execute(self, context):
+        if _pending and _pending.asset:
+            show_quality(context.window_manager.agama_session,_pending,"cancelled")
         stop_pending()
         context.window_manager.agama_session.status = iface("Cancelled")
         refresh()
@@ -370,8 +445,12 @@ class AGAMA_OT_apply(bpy.types.Operator):
     def execute(self, context):
         if _pending.asset:
             job = _pending
+            audit = {"revision":job.revision,"stage":job.decision["stage"],"plan":job.decision["steps"],
+                     "commands":job.decision["commands"]}
             job.observation, job.stamp, job.error = apply_batch(
-                context, job.asset, job.job_id, job.revision, job.decision, job.stamp)
+                context, job.asset, job.job_id, job.revision, job.decision, job.stamp,
+                targets=job.targets, audit=audit, visual=job.visual_guard)
+            job.audits.append(audit)
             return {'CANCELLED'} if job.error else {'FINISHED'}
         result = execute_plan(context, _pending.job_id, _pending.payload)
         try:
@@ -380,6 +459,15 @@ class AGAMA_OT_apply(bpy.types.Operator):
             session = context.window_manager.agama_session
             session.failed, session.status, session.detail = True, iface("Generation failed"), str(exc)
             return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+class AGAMA_OT_copy_quality(bpy.types.Operator):
+    bl_idname = "agama.copy_quality"
+    bl_label = "Copy quality report"
+
+    def execute(self, context):
+        context.window_manager.clipboard = context.window_manager.agama_session.quality_json
         return {'FINISHED'}
 
 
@@ -407,6 +495,8 @@ class AGAMA_PT_modeling(bpy.types.Panel):
                 if session.visual:
                     controls.prop(session, "review_stage")
                     controls.prop(session, "reference_path")
+                    if session.reference_path:
+                        controls.prop(session, "aligned")
                     controls.label(text="Shares 4 asset views and the selected PNG")
                     controls.label(text="Recipient: configured AI provider" if session.mode == 'AGENT'
                                    else "Recipient: paired local demo server")
@@ -435,13 +525,16 @@ class AGAMA_PT_modeling(bpy.types.Panel):
             if session.usage:
                 box.label(text=session.usage, translate=False)
                 box.label(text=session.cost, translate=False)
+            if session.quality_json:
+                box.label(text=session.quality_summary, translate=False)
+                box.operator("agama.copy_quality")
             for entry in session.review_text.splitlines():
                 for line in textwrap.wrap(entry, width=max(16, int(context.region.width / 8) - 7)):
                     box.label(text=line, translate=False)
 
 
 CLASSES = (AGAMA_PG_session, AGAMA_OT_generate, AGAMA_OT_request, AGAMA_OT_cancel,
-           AGAMA_OT_apply, AGAMA_PT_modeling)
+           AGAMA_OT_apply, AGAMA_OT_copy_quality, AGAMA_PT_modeling)
 
 
 def register():

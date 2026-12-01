@@ -18,6 +18,10 @@ else:
 
 MAX_REPLY = 256 * 1024
 ERRORS = {
+    "needs_review": "Quality needs review. See the retained checkpoint report",
+    "repair_budget": "Repair limit reached. See the quality report",
+    "no_progress": "Repair stopped without progress. The previous geometry was retained",
+    "invalid_request_review": "The model returned an invalid request assessment",
     "invalid_critique": "The vision model returned an invalid review",
     "cost_budget": "Task reached its estimated cost budget",
     "rates_required": "Set server input and output token rates for agent planning",

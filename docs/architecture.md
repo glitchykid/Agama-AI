@@ -39,6 +39,10 @@ FastAPI validates request size and fields before creating an in-memory job. The 
 
 V2 adds a server-owned task state machine and a Blender-owned checkpoint on the collection. The planner declares measurable part targets once. Its later tool choices depend on reported geometry, deviations and any tool error. A failed batch restores touched data blocks and transforms. The next planner call receives the failed commands and may choose a new strategy. Freezing the targets prevents accepting a bad result by changing the goal. The short task lifetime keeps the service independent of Blender and external job infrastructure. [Agent protocol, resource limits and trade-offs](autonomous-modeling.md)
 
+## Quality assessment
+
+The extension and service share the pure quality policy in `contracts/v2/quality.py`. Blender inspects both sides of each transaction and owns rollback. The service validates acknowledged measurements, enforces repair and cost limits, and requests an independent semantic check before a live task finishes. The inspector supplies geometry health, base primitive profiles and bounded contact evidence. The session report records the retained measurements and the reason for each decision. [Quality gate and acceptance scenarios](self-correction.md)
+
 ## Visual feedback
 
 The optional v2 task fields `review_requested` and `review_stage` authorize one image-bearing feedback message. The server expects the image bundle only on the agreed successful checkpoint. Unchanged retries reuse the existing acknowledgement. The backend builds the image message and validates findings before exposing `visual_review` to the planner and panel. The diagnostic renderer owns its cameras, depth buffers and lighting entirely outside the Blender scene. [Rendering, data boundaries and budgets](visual-review.md)

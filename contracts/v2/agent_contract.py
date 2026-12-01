@@ -42,6 +42,9 @@ TOOLS.update(
             "vertex": wire.integer(0, 2047),
             "offset": wire.point,
         },
+        "mesh.clean": {"object": wire.identifier},
+        "object.measure": {"object": wire.identifier},
+        "mesh.fit_mirror": {"object": wire.identifier, "source": wire.identifier},
         "modifier.solidify": {"object": wire.identifier, "thickness": wire.number(0.001, 1)},
         "material.tint": {"object": wire.identifier, "color": wire.array(wire.unit, 3, 3)},
     }
@@ -68,6 +71,12 @@ def observations(rows):
                 "base_faces",
                 "face_normals",
                 "mirror_matches",
+                *(("primitive_profile",) if type(row) is dict and "primitive_profile" in row else ()),
+                *(
+                    ("health", "contacts", "unchecked_contacts")
+                    if type(row) is dict and "health" in row
+                    else ()
+                ),
             ),
         )
         key = row["id"]
@@ -85,8 +94,33 @@ def observations(rows):
         wire.require(len(row["face_normals"]) == min(6, row["base_faces"]), "Invalid base face sample")
         wire.require(type(row["modified"]) is bool, "Invalid modifier flag")
         wire.array(wire.identifier, 0, MAX_PARTS - 1)(row["mirror_matches"])
+        if "health" in row:
+            wire.fields(
+                row["health"],
+                ("loose_vertices", "degenerate_faces", "inconsistent_winding_edges", "non_manifold_interior"),
+            )
+            for count in row["health"].values():
+                wire.integer(0, 100000)(count)
+            for name in ("contacts", "unchecked_contacts"):
+                wire.array(wire.identifier, 0, MAX_PARTS - 1)(row[name])
+            wire.require(
+                not set(row["contacts"]).intersection(row["unchecked_contacts"]),
+                "Conflicting contact evidence",
+            )
+        if "primitive_profile" in row:
+            wire.choice("cube", "cylinder", "other")(row["primitive_profile"])
+    by_id = {row["id"]: row for row in rows}
     for row in rows:
         partners = row["mirror_matches"]
+        for name in ("contacts", "unchecked_contacts"):
+            contacts = row.get(name, [])
+            wire.require(
+                len(set(contacts)) == len(contacts) and set(contacts) <= seen - {row["id"]},
+                "Invalid contact reference",
+            )
+            wire.require(
+                all(row["id"] in by_id[k].get(name, []) for k in contacts), "Asymmetric contact report"
+            )
         wire.require(
             set(partners) <= seen - {row["id"]} and len(partners) == len(set(partners)),
             "Invalid measured mirror partners",
@@ -98,7 +132,17 @@ def validate_targets(targets):
     wire.require(type(targets) is list and len(targets) <= MAX_PARTS, "Invalid part targets")
     ids = set()
     for row in targets:
-        wire.fields(row, ("id", "size", "center", "mirror_of"))
+        wire.fields(
+            row,
+            (
+                "id",
+                "size",
+                "center",
+                "mirror_of",
+                *(("clear_of",) if type(row) is dict and "clear_of" in row else ()),
+                *(("base_shape",) if type(row) is dict and "base_shape" in row else ()),
+            ),
+        )
         wire.identifier(row["id"])
         wire.require(row["id"] not in ids, "Duplicate target")
         ids.add(row["id"])
@@ -106,9 +150,16 @@ def validate_targets(targets):
         wire.point(row["center"])
         if row["mirror_of"] is not None:
             wire.identifier(row["mirror_of"])
+        if "base_shape" in row:
+            wire.choice("cube", "cylinder")(row["base_shape"])
     for row in targets:
         other = row["mirror_of"]
         wire.require(other is None or (other != row["id"] and other in ids), "Unknown symmetry partner")
+        others = row.get("clear_of", [])
+        wire.array(wire.identifier, 0, MAX_PARTS - 1)(others)
+        wire.require(
+            set(others) <= ids - {row["id"]} and len(others) == len(set(others)), "Invalid clearance partners"
+        )
 
 
 def validate_decision(value, observed):
@@ -164,6 +215,10 @@ def validate_decision(value, observed):
                 wire.require(key in kinds, "Unknown owned part", "unknown_reference")
                 if tool.startswith(("mesh.", "modifier.")):
                     wire.require(kinds[key] == "MESH", "Expected a mesh part")
+                if tool == "mesh.fit_mirror":
+                    wire.require(
+                        args["source"] != key and kinds.get(args["source"]) == "MESH", "Invalid mirror source"
+                    )
                 if tool == "curve.set_point":
                     wire.require(kinds[key] == "CURVE", "Expected a curve part")
                 if tool.startswith("modifier."):

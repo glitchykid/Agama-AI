@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "agama_ai"
-version = "0.4.0"
+version = "0.5.0"
 name = "Agama AI"
 tagline = "Plan editable props with a local AI backend and Blender tools"
 maintainer = "Agama AI"
@@ -16,5 +16,6 @@ files = "Read the reference PNG selected for visual review"
 [build]
 paths = [
   "__init__.py", "contract.py", "agent_contract.py", "agent_engine.py", "provider.py", "execution.py",
-  "modeling.py", "inspector.py", "ui.py", "remote.py", "transport.py", "diagnostics.py", "raster.py", "LICENSE",
+  "modeling.py", "inspector.py", "ui.py", "remote.py", "transport.py", "diagnostics.py", "raster.py",
+  "quality.py", "mesh_quality.py", "LICENSE",
 ]

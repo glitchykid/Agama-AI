@@ -3,13 +3,29 @@
 import base64
 from pathlib import Path
 import struct
+import time
 
 import bpy
 import numpy as np
 
 from .agent_engine import owned, root_for
 from .contract import require
-from .raster import BACKGROUND, SIDE, rgb_frame
+from .raster import BACKGROUND, SIDE, rgb_frame, project, unpack
+from .quality import front_silhouette, iou
+
+
+def reference_guard(reference):
+    template = front_silhouette(base64.b64decode(reference))
+    require(bool(template), "Select an aligned front reference with a clear foreground")
+
+    def measure(context, asset):
+        triangles, colors = unpack(snapshot(context, asset))
+        front, _ = project(triangles, colors, (0, -1, 0), False, time.monotonic() + 1)
+        mask = front_silhouette(base64.b64decode(front))
+        require(bool(mask), "Cannot verify the candidate front silhouette")
+        return {"front_iou": iou(template, mask)}
+
+    return measure
 
 
 def reference_frame(filename):
