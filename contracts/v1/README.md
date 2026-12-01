@@ -22,6 +22,8 @@ Lengths are in Blender units. RGB channels are scene-linear. IDs match `[a-z][a-
 
 Distance, thickness and bevel width range from 0.0001 to 10. Face indices range from 0 to 4095 and must exist when the edit runs. The job allows at most 64 KiB of input, 64 commands, 16 objects, eight materials and eight child collections. Each object permits one live modifier and up to 4096 base face corners. Unknown fields, duplicate JSON keys, booleans in numeric fields and non-finite numeric inputs are rejected.
 
+The decoder accepts at most eight nested JSON containers. It checks this limit before constructing the plan. Brackets inside quoted strings do not count.
+
 ## Result
 
 Every result contains `version`, `job_id` and `status`.

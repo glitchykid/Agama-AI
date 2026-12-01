@@ -42,12 +42,13 @@ class ContractTests(unittest.TestCase):
 
     def test_decoder_limits(self):
         for payload in (b"{", b'\xff', b'{"version":1,"version":1}', b"[NaN]", b"[-Infinity]",
-                        b'[' * 1600 + b']' * 1600):
+                        b'[' * 9 + b']' * 9, b'[' * 1600 + b']' * 1600):
             self.reject(payload, "invalid_json")
         for payload in (b"", b" " * (MAX_BYTES + 1), "text"):
             self.reject(payload, "payload_limit")
         self.reject(encode(), "step_limit")
         self.reject(encode(*([BLOCK] * 65)), "step_limit")
+        self.reject(encode(cmd('"[[[[[[[[[[\\')), "unknown_tool")
 
     def test_numeric_type_range_and_arity(self):
         for scale in ([0, 1, 1], [True, 1, 1], [1, 1], [1, 1, 101], "123", [1, 1, "1"]):

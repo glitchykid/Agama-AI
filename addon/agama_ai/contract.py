@@ -7,6 +7,7 @@ from collections import Counter
 
 VERSION = 1
 MAX_BYTES = 64 * 1024
+MAX_JSON_DEPTH = 8
 MAX_STEPS = 64
 MAX_OBJECTS = 16
 MAX_MATERIALS = 8
@@ -128,10 +129,34 @@ def reject_constant(_value):
     raise PlanError("invalid_json", "Non-finite JSON constant")
 
 
+def check_depth(payload):
+    """Bound nesting before allocating JSON containers, independent of interpreter limits."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for byte in payload:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif byte == ord("\\"):
+                escaped = True
+            elif byte == ord('"'):
+                in_string = False
+        elif byte == ord('"'):
+            in_string = True
+        elif byte in b"[{":
+            depth += 1
+            require(depth <= MAX_JSON_DEPTH, "JSON nesting exceeds 8 containers", "invalid_json")
+        elif byte in b"]}":
+            depth -= 1
+            require(depth >= 0, "Unexpected closing JSON delimiter", "invalid_json")
+
+
 def parse_plan(payload):
     """Accept only a bounded UTF-8 byte stream. Validate all references before execution."""
     require(type(payload) is bytes and 0 < len(payload) <= MAX_BYTES,
             "Expected 1..65536 bytes of UTF-8 JSON", "payload_limit")
+    check_depth(payload)
     try:
         plan = json.loads(payload.decode("utf-8"), object_pairs_hook=unique_keys,
                           parse_constant=reject_constant)
