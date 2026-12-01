@@ -1,0 +1,70 @@
+"""Build, validate, install and test the ZIP in an isolated Blender profile."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import tomllib
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "addon" / "agama_ai"
+
+
+def check(blender, ui=False):
+    executable = shutil.which(blender)
+    if not executable:
+        raise SystemExit(f"Cannot find Blender executable: {blender}")
+    executable = str(Path(executable).resolve())
+    manifest = tomllib.loads((SOURCE / "blender_manifest.toml").read_text(encoding="utf-8"))
+    filename = f"{manifest['id']}-{manifest['version']}.zip"
+    (ROOT / "dist").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="agama-test-") as directory:
+        temp = Path(directory)
+        env = os.environ.copy()
+        for kind in ("resources", "extensions", "config", "scripts", "datafiles"):
+            path = temp / kind
+            path.mkdir()
+            env["BLENDER_USER_" + kind.upper()] = str(path)
+        scratch = temp / "scratch"
+        scratch.mkdir()
+        env.update({key: str(scratch) for key in ("TMP", "TEMP", "TMPDIR")})
+
+        def run(*args):
+            subprocess.run([executable, "--background", "--offline-mode", *map(str, args)],
+                           check=True, env=env, cwd=temp, timeout=120)
+
+        archive = temp / filename
+        # Some Blender builds fall back to the real user profile if a path is missing.
+        run("--factory-startup", "--python-exit-code", "1", "--python-expr",
+            "import bpy, os; from pathlib import Path; "
+            "assert all(Path(bpy.utils.user_resource(k)).resolve() == "
+            "Path(os.environ['BLENDER_USER_' + k]).resolve() "
+            "for k in ('CONFIG', 'EXTENSIONS', 'SCRIPTS'))")
+        run("-c", "extension", "build", "--source-dir", SOURCE, "--output-filepath", archive)
+        run("-c", "extension", "validate", archive)
+        with zipfile.ZipFile(archive) as package:
+            expected = set(manifest["build"]["paths"]) | {"blender_manifest.toml"}
+            if set(package.namelist()) != expected or package.testzip():
+                raise RuntimeError("Unexpected ZIP contents or CRC failure")
+        run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
+        run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_smoke.py")
+        if ui:
+            subprocess.run([executable, "--offline-mode", "-p", "40", "40", "1280", "800",
+                            "--python-exit-code", "1", "--python", str(ROOT / "tests" / "blender_ui.py")],
+                           check=True, env=env, cwd=temp, timeout=120)
+            if not (temp / "ui-passed").exists():
+                raise RuntimeError("Blender UI check failed")
+            shutil.copyfile(temp / "viewport.png", ROOT / "dist" / "demo-viewport.png")
+        shutil.copyfile(archive, ROOT / "dist" / filename)
+    print(f"Verified package: {ROOT / 'dist' / filename}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--blender", default="blender", help="Blender executable name or path")
+    parser.add_argument("--ui", action="store_true", help="Also open a temporary window and verify Undo")
+    args = parser.parse_args()
+    check(args.blender, args.ui)

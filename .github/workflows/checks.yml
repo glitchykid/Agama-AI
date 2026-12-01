@@ -1,0 +1,30 @@
+name: Foundation checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Lint and test the command contract
+        run: |
+          python3 -m venv "$RUNNER_TEMP/agama-venv"
+          "$RUNNER_TEMP/agama-venv/bin/pip" install --only-binary=:all: ruff==0.14.6
+          "$RUNNER_TEMP/agama-venv/bin/ruff" check addon scripts tests
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Obtain verified Blender 4.5.16 LTS
+        working-directory: ${{ runner.temp }}
+        run: |
+          file=blender-4.5.16-linux-x64.tar.xz
+          curl --fail --location --retry 3 --output "$file" "https://download.blender.org/release/Blender4.5/$file"
+          echo "23432b064977908beb1ab4b7f32f024e7331105c875c187dce002aff84b10c11  $file" | sha256sum --check
+          tar -xf "$file"
+      - name: Build, install and run Blender integration checks
+        run: python3 scripts/check_blender.py --blender "$RUNNER_TEMP/blender-4.5.16-linux-x64/blender"

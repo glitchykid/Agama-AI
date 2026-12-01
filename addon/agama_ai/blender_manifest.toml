@@ -1,0 +1,16 @@
+schema_version = "1.0.0"
+id = "agama_ai"
+version = "0.1.0"
+name = "Agama AI"
+tagline = "Build and inspect an editable fantasy prop with local demo tools"
+maintainer = "Agama AI"
+type = "add-on"
+tags = ["3D View", "Add Mesh", "Modeling"]
+blender_version_min = "4.5.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[build]
+paths = [
+  "__init__.py", "contract.py", "provider.py", "execution.py",
+  "modeling.py", "inspector.py", "ui.py", "LICENSE",
+]

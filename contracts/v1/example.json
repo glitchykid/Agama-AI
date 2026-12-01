@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "commands": [
+    {"tool": "primitive.create", "args": {"id": "block", "shape": "cube"}},
+    {"tool": "mesh.inset", "args": {"object": "block", "face": 0, "thickness": 0.1}},
+    {"tool": "object.inspect", "args": {"object": "block"}}
+  ]
+}
