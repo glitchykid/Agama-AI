@@ -70,5 +70,7 @@ Canonical repository: `https://github.com/glitchykid/Agama-AI.git` (`origin`). D
 - A task is complete when requested behavior is implemented, applicable tests run where possible, docs updated, diff reviewed, and changes committed/pushed as above. If Blender or other required dependencies are unavailable, explicitly report unverified runtime behavior. Do not advance to the next milestone without a request.
 
 ## 10. Phase 01 contributor entry points
+
+- The canonical remote uses Git's SHA-256 object format. Clone it for new workspaces and keep CI checkout compatible with SHA-256 repositories.
 - Keep the v1 wire reference and example in `contracts/v1/` aligned with the executable tool schemas in `addon/agama_ai/contract.py`. Blender implementations live in `modeling.py`. The demo provider goes through the same parser and executor as any future planner.
 - Run the unit suite and the installed-ZIP smoke check documented in README.md after tool or packaging changes. Use `scripts/check_blender.py --ui` with the documented Python interpreter and Blender executable for panel and Undo/Redo changes.
