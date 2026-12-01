@@ -97,21 +97,12 @@ for case in fixtures:
             assert len(set(views.values())) == 4
             frames = [np.frombuffer(base64.b64decode(v), np.uint8).reshape(128,128,3) for v in views.values()]
             assert all(len(np.unique(frame.reshape(-1,3), axis=0)) >= 2 for frame in frames)
-            sheet = np.concatenate(frames,axis=1)[::-1].astype(np.float32)/255
-            rgba = np.ones((128,512,4), np.float32)
-            rgba[:,:,:3] = np.where(sheet <= .04045,sheet/12.92,((sheet+.055)/1.055)**2.4)
-            image = bpy.data.images.new("Diagnostic comparison", width=512, height=128)
-            try:
-                image.pixels.foreach_set(rgba.ravel())
-                image.file_format = "PNG"
-                image.filepath_raw = str(Path("diagnostic-sheet.png").resolve())
-                image.save()
-            finally:
-                bpy.data.images.remove(image)
             # Compare a deliberately distorted shelf against its own healthy front view.
             # Import the pure service evaluator only in this installed-ZIP test.
             sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
             from backend import vision
+            sheet = np.concatenate(frames, axis=1)
+            Path("diagnostic-sheet.png").write_bytes(vision.png(sheet.tobytes(), sheet.shape[1], sheet.shape[0]))
             parts = engine.owned(bpy.context.scene,root)
             west = parts["west"]
             original = west.scale.copy()

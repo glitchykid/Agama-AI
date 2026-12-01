@@ -36,14 +36,16 @@ def frames(payload):
     return decoded
 
 
-def png(raw):
+def png(raw, width=SIDE, height=SIDE):
+    require(len(raw) == width * height * 3, "Unexpected RGB byte count")
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
-    scan = b"".join(b"\0" + raw[i : i + SIDE * 3] for i in range(0, len(raw), SIDE * 3))
+    stride = width * 3
+    scan = b"".join(b"\0" + raw[i : i + stride] for i in range(0, len(raw), stride))
     return (
         bytes.fromhex("89504e470d0a1a0a")
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", SIDE, SIDE, 8, 2, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(scan))
         + chunk(b"IEND", b"")
     )
