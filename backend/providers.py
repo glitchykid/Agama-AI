@@ -49,14 +49,17 @@ class ChatProvider:
         self.instructions = SYSTEM + (V1 / "README.md").read_text(encoding="utf-8")
 
     async def plan(self, prompt, inspection):
+        content = json.dumps({"request": prompt, "scene_inspector": inspection}, ensure_ascii=False)
+        return await self.complete(self.instructions, content)
+
+    async def complete(self, instructions, content):
         cfg = self.settings
         headers = {"Accept-Encoding": "identity"}
         if cfg.key:
             headers["Authorization"] = "Bearer " + cfg.key
         body = {"model": cfg.model, "messages": [
-            {"role": "system", "content": self.instructions},
-            {"role": "user", "content": json.dumps({"request": prompt, "scene_inspector": inspection},
-                                                   ensure_ascii=False)}],
+            {"role": "system", "content": instructions},
+            {"role": "user", "content": content}],
             "response_format": {"type": "json_object"},
             ("max_completion_tokens" if cfg.provider == "openai" else "max_tokens"): 4096}
         # Retry only failures before acceptance and explicit rate limiting. A read timeout

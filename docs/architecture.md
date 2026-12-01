@@ -29,11 +29,15 @@ The wire decoder bounds bytes, commands, object counts, mesh input, modifier com
 
 ## Server-planned generation
 
-**Blender → loopback FastAPI → configured model → validated plan → Blender.** A session pairing token protects the single-developer listener. The server holds model credentials in its process environment. Its only shared implementation dependency is the standalone, standard-library v1 validator. The existing extension validator's GPL-3.0-or-later notice also applies to the shared copy.
+**Blender → loopback FastAPI → configured model → validated plan → Blender.** A session pairing token protects the single-developer listener. The server holds model credentials in its process environment. Both endpoints use the standalone, standard-library v1 and v2 validators. The extension validators' GPL-3.0-or-later notices also apply to the shared copies.
 
-The user explicitly submits the prompt and can opt into a numeric summary of the active mesh. The extension checks Blender online access before submitting. A fixed Python child process performs bounded HTTP outside Blender. It receives JSON over stdin and returns a bounded result in a temporary OS file. A Blender application timer observes completion. The child has no Blender API access and never interprets planner text as code. Closing its input signals cancellation, including when a file is loaded or the extension is disabled. Blender rechecks the originating window, scene, mode and online-access state before applying the plan through one undoable operator.
+The user explicitly submits the prompt and can opt into a numeric summary of the active mesh. The extension checks Blender online access before submitting. A fixed Python child process performs bounded HTTP outside Blender. It receives the pairing token over stdin, reads the request from a private temporary file, unlinks that file and writes a bounded result. A Blender timer observes completion. Closing the pipe signals cancellation. Blender rechecks the originating window, scene, mode and online-access state before applying each plan through an undoable operator.
 
 FastAPI validates request size and fields before creating an in-memory job. The async provider interface takes a prompt and inspector metrics. The real adapter sends the v1 tool reference and returns model text and reported usage. Every provider result goes through server-side validation. Invalid or incomplete output fails the job. The extension revalidates the envelope and the plan before passing the bytes to the transactional executor. Retry identity is scoped to the dev server's short-lived in-memory record and the scene's job collection. [Server configuration, limits and job API](../backend/README.md)
+
+## Iterative planning
+
+V2 adds a server-owned task state machine and a Blender-owned checkpoint on the collection. The planner declares measurable part targets once. Its later tool choices depend on reported geometry, deviations and any tool error. A failed batch restores touched data blocks and transforms. The next planner call receives the failed commands and may choose a new strategy. Freezing the targets prevents accepting a bad result by changing the goal. The short task lifetime keeps the service independent of Blender and external job infrastructure. [Agent protocol, resource limits and trade-offs](autonomous-modeling.md)
 
 ## Inspector semantics
 

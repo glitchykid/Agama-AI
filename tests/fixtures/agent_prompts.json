@@ -1,0 +1,25 @@
+[
+  {
+    "category": "furniture",
+    "prompt": "Make a bridge shelf with a wide wooden top above two mirrored uprights. Use IDs deck, west, east. Make the deck 1.24 by 0.42 by 0.135 units, centered at (0,0,0.8), and give the supports softly finished edges.",
+    "brief": "Bridge shelf: deck cube 1.24x0.42x0.135 at 0,0,0.8; west cube 0.12x0.35x0.74 at -0.5,0,0.37; east cube 0.12x0.35x0.74 at 0.5,0,0.37 mirror west",
+    "parts": ["deck", "west", "east"],
+    "measured_part": "deck", "size": [1.24, 0.42, 0.135],
+    "edit": "Resize just the deck to 1.53 by 0.42 by 0.135 units. Keep the two uprights and their positions.",
+    "brief_edit": "resize deck to 1.53x0.42x0.135", "edited_size": [1.53, 0.42, 0.135]
+  },
+  {
+    "category": "instrument stand",
+    "prompt": "Design a freestanding display for a weather dial. Use a round foot, a narrow mast and a dial housing. Give the foot ID foot and dimensions 0.56 by 0.56 by 0.13 units. Detail the edges after the blockout.",
+    "brief": "Dial stand: foot cylinder 0.56x0.56x0.13 at 0,0,0.065; mast cube 0.12x0.15x0.62 at 0,0,0.44; housing cube 0.42x0.18x0.36 at 0,0,0.92",
+    "parts": ["foot", "mast", "housing"],
+    "measured_part": "foot", "size": [0.56, 0.56, 0.13]
+  },
+  {
+    "category": "invented desk accessory",
+    "prompt": "Invent a Neris folio perch for a desk. Combine a shallow plinth, a tall backstop, a front lip and a round side token rest. Name the plinth plinth and fit it to 0.73 by 0.39 by 0.075 units. Add a visible finishing detail.",
+    "brief": "Neris perch: plinth cube 0.73x0.39x0.075 at 0,0,0.04; backstop cube 0.71x0.08x0.44 at 0,0.15,0.25; lip cube 0.7x0.06x0.12 at 0,-0.15,0.1; rest cylinder 0.21x0.21x0.05 at 0.49,0,0.025",
+    "parts": ["plinth", "backstop", "lip", "rest"],
+    "measured_part": "plinth", "size": [0.73, 0.39, 0.075]
+  }
+]

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "addon" / "agama_ai"
 
 
-def check(blender, ui=False, planner=None):
+def check(blender, ui=False, planner=None, agent=None):
     executable = shutil.which(blender)
     if not executable:
         raise SystemExit(f"Cannot find Blender executable: {blender}")
@@ -65,6 +65,11 @@ def check(blender, ui=False, planner=None):
             if not (temp / "ui-passed").exists():
                 raise RuntimeError("Blender UI check failed")
             shutil.copyfile(temp / "viewport.png", ROOT / "dist" / "demo-viewport.png")
+        if agent:
+            with planning_server("demo" if agent == "brief" else "live") as agent_pairing:
+                env.update(agent_pairing)
+                run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_agent.py",
+                    online=True, timeout=800 if agent == "live" else 120)
         shutil.copyfile(archive, ROOT / "dist" / filename)
     print(f"Verified package: {ROOT / 'dist' / filename}")
 
@@ -75,5 +80,7 @@ if __name__ == "__main__":
     parser.add_argument("--ui", action="store_true", help="Also open a temporary window and verify Undo")
     parser.add_argument("--planner", choices=("demo", "live"),
                         help="Test the backend over HTTP. Live sends three potentially billable prompts")
+    parser.add_argument("--agent", choices=("brief", "live"),
+                        help="Exercise iterative creation and refinement. Live submits four potentially billable tasks")
     args = parser.parse_args()
-    check(args.blender, args.ui, args.planner)
+    check(args.blender, args.ui, args.planner, args.agent)

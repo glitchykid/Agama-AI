@@ -10,9 +10,9 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**Phase 02 · pre-alpha, version 0.2.0.** The extension can send a modeling prompt and optional mesh measurements to a paired FastAPI server. The server calls OpenAI or a configured OpenAI-compatible endpoint, validates its plan and returns token usage, elapsed time and an optional USD cost estimate. Blender validates the plan again before creating an editable collection.
+**Phase 03 · pre-alpha, version 0.3.0.** The paired FastAPI service can plan an editable static prop in batches. Blender executes each batch, measures the result and reports it before the planner can continue. A task can block out parts, refine geometry, repair a failed step, and edit an existing Agama asset by its stable part IDs.
 
-The installed-ZIP integration was exercised with a deterministic server fixture. Live generation of distinct props is unconfirmed because model credentials were unavailable. The original offline fantasy dagger also works without a server. See the [server setup and real-model acceptance test](backend/README.md).
+The installed-ZIP suite exercised creation, measured correction and text refinement using the dimensioned-brief planner. Natural-language planning uses the configured OpenAI or compatible model. Live inference remains unverified because a model endpoint was unavailable. [Agent setup, examples and acceptance test](docs/autonomous-modeling.md)
 
 ## Build and install
 
@@ -22,29 +22,31 @@ Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. B
 python scripts/check_blender.py --blender blender
 ```
 
-This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.2.0.zip`.
+This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.3.0.zip`.
 
 To build only, create `dist` if needed and run Blender directly.
 
 ```sh
 python -c "from pathlib import Path; Path('dist').mkdir(exist_ok=True)"
 blender --command extension build --source-dir addon/agama_ai --output-dir dist
-blender --command extension validate dist/agama_ai-0.2.0.zip
+blender --command extension validate dist/agama_ai-0.3.0.zip
 ```
 
 1. In Blender, open **Edit → Preferences → Get Extensions**.
-2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.2.0.zip`.
+2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.3.0.zip`.
 3. Ensure **Agama AI** is enabled in **Preferences → Add-ons**. [Blender 4.5 installation guide](https://docs.blender.org/manual/en/4.5/editors/preferences/extensions.html)
 
 ## Choose a planner
 
 | Blender panel mode | Result |
 | --- | --- |
+| **Autonomous AI** | Decomposes a free-text request through the configured language model and plans the next tool batch from Blender's measurements. Both token rates are required. |
+| **Dimensional brief** | Exercises the same task loop locally with a deterministic solver for text part lists and resize requests. Use the demo server. |
 | **Server AI** | Plans from the user's text through the configured real model. Select the local port, paste the development pairing token, then **Send and Generate**. Enable Blender online access. |
 | **Server demo** | Exercises the same HTTP/job/Undo path with a fixed inset cube and zero model tokens. |
 | **Offline demo** | Builds the original four-part decorative dagger locally. |
 
-The [development server guide](backend/README.md) includes setup, pairing, supported provider fields, rates and error handling. The optional **Include active mesh metrics** checkbox sends counts and dimensions for one object. No scene file or render is uploaded.
+The [development server guide](backend/README.md) includes setup, pairing, supported provider fields, rates and error handling. In one-shot server modes, **Include active mesh metrics** shares counts and dimensions for one object. The two iterative modes share measurements of the task asset on each step. **Edit active Agama asset** scopes a new task to the selected part's collection.
 
 ## Try the offline demo
 
@@ -61,7 +63,7 @@ In an activated Python virtual environment:
 ```sh
 python -m pip install -r backend/requirements.txt
 python -m unittest discover -s tests -p "test_*.py" -v
-python scripts/check_blender.py --blender blender --planner demo
+python scripts/check_blender.py --blender blender --planner demo --agent brief
 python scripts/check_blender.py --blender blender --planner demo --ui
 ```
 
@@ -80,7 +82,7 @@ python -m pip install ruff==0.14.6
 ruff check addon backend contracts scripts tests
 ```
 
-Local checks ran on Windows x64 with Blender 4.5.16 LTS and 5.3.0 in background mode. The windowed check ran on 4.5.16. The LTS fixture produced **4 meshes and 786 evaluated triangles**. Background tests check all 13 tool handlers, actual geometry and materials, extension registration, object ownership, replay and rollback. GitHub Actions is configured to run lint, unit tests and the installed-ZIP suite on Linux with a checksum-pinned Blender 4.5.16 archive. macOS and other Blender patch versions require verification.
+Phase 03 background and windowed tests ran on Windows x64 with Blender 4.5.16 LTS. The installed extension produced a three-part shelf, a three-part instrument stand and a four-part folio perch. Each went through blockout, measured repair and detail. The windowed check exercises per-step Undo/Redo. CI runs lint, unit tests and the installed-ZIP suite on Linux with checksum-pinned Blender 4.5.16. Other Blender versions and macOS require independent Phase 03 verification.
 
 ## Repository layout
 
@@ -89,6 +91,7 @@ Local checks ran on Windows x64 with Blender 4.5.16 LTS and 5.3.0 in background 
 | `addon/agama_ai/` | Installable extension source, manifest, tool contract, provider, inspector and component license |
 | `backend/` | Loopback FastAPI service, asynchronous provider adapters, job lifecycle, server configuration and setup guide |
 | `contracts/v1/` | Wire format reference and executable example |
+| `contracts/v2/` | Agent decision and observation validation, planning reference and acceptance criteria |
 | `scripts/` | Reproducible build, installation and integration runner |
 | `tests/` | Standard-library unit tests, Blender background checks and windowed Undo/Redo check |
 | `.github/workflows/` | CI checks |
@@ -98,7 +101,7 @@ The [architecture notes](docs/architecture.md) describe the path from provider t
 
 ## Known limitations
 
-- The two demo modes produce fixed assets. Real-model quality requires credentialed evaluation. The development backend serves one developer on loopback and retains job accounting in memory. Visual critique, autonomous repair and production hosting remain future work.
+- The two original demo modes produce fixed assets. Dimensional brief mode requires explicit dimensions, primitive shapes and placements. Free-text decomposition and artistic quality require evaluation with a real model. The development backend serves one developer on loopback and retains task state in memory.
 - The first contract supports job-owned meshes, one live modifier per object and one assigned material per mesh. Face references follow the current base mesh's ordering.
 - Integrity checks measure technical properties. UV layout, texture maps, self-intersections, global normal orientation, export validation and artistic quality need separate checks.
 - Demo assets appear at the origin. Live placement follows the validated model plan. Hardware benchmarks and broad platform validation remain open.
@@ -109,4 +112,4 @@ The extension manifest specifies GPL-3.0-or-later and the ZIP includes the exten
 
 ## Русский
 
-В Phase 02 расширение Agama AI подключается к локальному серверу FastAPI. В панели **3D Viewport → N → Agama AI** выберите **Server AI** для настроенной языковой модели, **Server demo** для проверки сети или **Offline demo** для локального кинжала. Ключ провайдера задаётся на сервере. Сквозная проверка с тестовым провайдером выполнена. Для подтверждения генерации настоящей моделью нужен настроенный доступ. [Инструкция](backend/README.md)
+В Phase 03 в панели **3D Viewport → N → Agama AI** появились режимы **Autonomous AI** и **Dimensional brief**. Первый принимает свободное описание и требует настроенной языковой модели на сервере. Во втором проверены построение, коррекция размеров и правка существующего предмета по размерному описанию. Ключ модели задаётся только на сервере. [Запуск и примеры](docs/autonomous-modeling.md)

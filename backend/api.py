@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from contracts.v1.contract import PlanError, decode_json, parse_plan
 from .providers import AIProvider, ChatProvider, DemoProvider, ProviderError
 from .settings import Settings
+from . import agent
 
 Count = Annotated[int, Field(ge=0, le=1_000_000)]
 Size = Annotated[float, Field(ge=0, le=1e8, allow_inf_nan=False)]
@@ -65,6 +66,7 @@ class Job:
 def create_app(settings: Settings | None = None, provider: AIProvider | None = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     jobs = {}
+    agents = {}
     starts = deque()
     requests = deque()
 
@@ -76,7 +78,8 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             try:
                 yield
             finally:
-                tasks = [job.task for job in jobs.values() if job.task and not job.task.done()]
+                tasks = [job.task for pool in (jobs, agents) for job in pool.values()
+                         if job.task and not job.task.done()]
                 for task in tasks:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
@@ -137,8 +140,21 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
 
     def prune():
         now = time.monotonic()
-        for key in [k for k, j in jobs.items() if j.finished is not None and j.finished <= now - 300]:
-            del jobs[key]
+        for task in agents.values():
+            if task.state == "awaiting_blender" and now - task.started >= agent.MAX_SECONDS:
+                task.stop("failed", "task_timeout")
+        for pool in (jobs, agents):
+            for key in [k for k, j in pool.items() if j.finished is not None and j.finished <= now - 300]:
+                del pool[key]
+
+    def admit():
+        prune()
+        now = time.monotonic()
+        expire(starts, now)
+        active = sum(j.finished is None for pool in (jobs, agents) for j in pool.values())
+        if len(starts) >= 6 or active >= 2 or len(jobs) + len(agents) >= 64:
+            raise HTTPException(429, "job_limit")
+        starts.append(now)
 
     @app.post("/v1/jobs", status_code=202)
     async def submit(request: Request):
@@ -168,11 +184,7 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             if jobs[key].digest != digest:
                 raise HTTPException(409, "job_conflict")
             return jobs[key].snapshot(key, cfg)
-        now = time.monotonic()
-        expire(starts, now)
-        if len(starts) >= 6 or sum(j.state == "planning" for j in jobs.values()) >= 2 or len(jobs) >= 64:
-            raise HTTPException(429, "job_limit")
-        starts.append(now)
+        admit()
         job = jobs[key] = Job(digest)
         job.task = asyncio.create_task(generate(job, spec))
         return job.snapshot(key, cfg)
@@ -195,4 +207,5 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             job.task.cancel()
         return job.snapshot(key, cfg)
 
+    agent.install(app, cfg, agents, admit)
     return app

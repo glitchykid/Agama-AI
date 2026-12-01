@@ -8,9 +8,13 @@ The installable extension implements a bounded modeling contract, a deterministi
 
 The single-user FastAPI development server implements OpenAI and compatible Chat Completions planning, job limits, cancellation and usage estimates. Blender can submit a prompt and optional mesh metrics, then validate and apply the result asynchronously. Live generation of three distinct objects remains a verification milestone with configured credentials. The [server guide](backend/README.md) includes the acceptance command.
 
+## Phase 03 · Autonomous modeling
+
+Phase 03 implements bounded incremental planning, actual Blender feedback, per-batch checkpoints, scoped refinement, curve and mesh tools, and quantitative checks. The dimensioned tests exercise observed deviations and corrections. Real-model decomposition and adaptation on held-out free-text prompts remain open acceptance work. [Phase 03 guide](docs/autonomous-modeling.md)
+
 ## Later product milestones
 
-- Evaluate generated static props against held-out prompts and geometric acceptance criteria. Investigate bounded correction and opt-in multiview inspection as separate work.
+- Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Investigate opt-in multiview inspection separately.
 - Add authentication, durable accounting, tenant isolation and operational safeguards before considering a hosted beta.
 - Validate asset-specific game and rendering workflows with measured topology, UV, PBR, scale, export and visual criteria.
 - Add a truthful sales website, customer dashboard and subscription management after product, payment, legal and distribution decisions. Verify entitlement enforcement and sandbox billing flows before launch.

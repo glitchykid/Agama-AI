@@ -9,11 +9,14 @@ import bpy
 from bpy.app.translations import pgettext_iface as iface
 from bpy.app.handlers import persistent
 
-from .contract import PlanError
+from . import agent_contract as ac
+from .agent_engine import apply_batch, inspect_asset, root_for
+from .contract import PlanError, fields, integer, number, require
 from .execution import execute_plan
 from .inspector import planning_summary
 from .provider import DEFAULT_PROMPT, DeterministicDemoProvider
-from .remote import PlanningProcess, validate_reply
+from .remote import PlanningProcess, cancel_task, validate_reply
+from .transport import ERRORS
 
 
 @dataclass
@@ -25,16 +28,33 @@ class Pending:
     client: PlanningProcess
     started: float
     payload: bytes | None = None
+    asset: str | None = None
+    observation: list | None = None
+    stamp: str = ""
+    token: str = ""
+    port: int = 0
+    revision: int = 0
+    decision: dict | None = None
+    targets: list | None = None
+    error: str | None = None
+    detailed: bool = False
+    has_blockout: bool = False
 
 
 _pending = None
 
 
-def stop_pending():
+def stop_pending(cancel=True):
     global _pending
     if _pending is not None:
-        _pending.client.close()
+        job = _pending
         _pending = None
+        job.client.close()
+        if cancel and job.asset:
+            try:
+                cancel_task(job.job_id, job.token, job.port)
+            except OSError:
+                pass  # The server also expires abandoned tasks.
 
 
 @persistent
@@ -63,6 +83,78 @@ def show_result(session, result):
     session.detail = result["collection"]
 
 
+def show_usage(session, usage):
+    cost = usage["estimated_usd"]
+    tokens = [str(usage[k]) if usage[k] is not None else "?" for k in ("input_tokens", "output_tokens")]
+    session.usage = iface("{seconds:.1f}s · {input}/{output} tokens").format(
+        seconds=usage["elapsed_ms"] / 1000, input=tokens[0], output=tokens[1])
+    session.cost = (iface("Estimated USD {cost:.6f}").format(cost=cost)
+                    if cost is not None else iface("Cost estimate unavailable"))
+
+
+def agent_step(ctx, session, job, reply):
+    fields(reply, ("version", "job_id", "provider", "status", "revision", "decision", "targets", "error", "usage"))
+    require(type(reply["version"]) is int and reply["version"] == 2 and reply["job_id"] == job.job_id,
+            "Unexpected agent reply")
+    require(reply["provider"] in (("demo",) if job.mode == "brief" else ("openai", "compatible")),
+            "Unexpected agent provider")
+    usage = reply["usage"]
+    fields(usage, ("calls", "input_tokens", "output_tokens", "elapsed_ms", "estimated_usd"))
+    integer(0, ac.MAX_ROUNDS)(usage["calls"])
+    integer(0, 10000000)(usage["elapsed_ms"])
+    for key in ("input_tokens", "output_tokens"):
+        if usage[key] is not None or reply["status"] not in ("failed", "cancelled"):
+            integer(0, 10000000)(usage[key])
+    if usage["estimated_usd"] is not None or reply["status"] not in ("failed", "cancelled"):
+        number(0, 100)(usage["estimated_usd"])
+    show_usage(session, usage)
+    if reply["status"] in ("failed", "cancelled"):
+        code = reply["error"]
+        require(code is None or type(code) is str and len(code) <= 64, "Invalid agent error")
+        raise PlanError("planning_failed", ERRORS.get(code, code or "Cancelled"))
+    integer(1, ac.MAX_ROUNDS)(reply["revision"])
+    ac.validate_targets(reply["targets"])
+    require(reply["targets"] and (job.targets is None or job.targets == reply["targets"])
+            and reply["error"] is None, "Task targets changed")
+    if reply["status"] == "completed":
+        rows, stamp = inspect_asset(ctx, job.asset)
+        require(job.detailed and job.error is None and reply["decision"] is None and job.revision == reply["revision"]
+                and job.stamp == stamp and not ac.deviations(job.targets, rows), "Unverified completion")
+        session.status = iface("Completed · {parts} parts · {triangles} triangles").format(
+            parts=len(rows), triangles=sum(r["triangles"] for r in rows))
+        session.detail = root_for(ctx.scene, job.asset).name
+        return False
+    require(reply["status"] == "awaiting_blender" and reply["revision"] == job.revision + 1,
+            "Unexpected checkpoint revision")
+    decision = reply["decision"]
+    ac.validate_decision(decision, job.observation)
+    ac.check_scope(decision["steps"], reply["targets"])
+    stage = decision["stage"]
+    require(stage != "finish" and (job.has_blockout or stage in ("blockout", "repair")),
+            "Expected an executable modeling stage")
+    if job.revision == 0 and not job.has_blockout:
+        require(stage == "blockout" and any(s["stage"] == "detail" for s in decision["steps"][1:]),
+                "Expected a multistage creation plan")
+    require(decision["targets"] == ([] if job.targets else reply["targets"]), "Inconsistent step targets")
+    job.targets = reply["targets"]
+    job.decision, job.revision, job.error = decision, reply["revision"], None
+    if not bpy.ops.agama.apply_plan.poll():
+        raise PlanError("context_changed", "Return to Object Mode and submit a new request")
+    outcome = bpy.ops.agama.apply_plan('EXEC_DEFAULT', True)
+    require(outcome == {'FINISHED'} or job.error is not None, "Checkpoint could not be applied")
+    job.has_blockout |= stage == "blockout" and job.error is None
+    job.detailed |= stage == "detail" and job.error is None
+    session.status = iface("Step {step} · {stage}").format(step=job.revision, stage=iface(stage.title()))
+    session.detail = job.error or decision["reason"]
+    if not job.error and len(decision["steps"]) > 1:
+        session.detail += " " + iface("Next: {goal}").format(goal=decision["steps"][1]["goal"])
+    feedback = {"job_id": job.job_id, "revision": job.revision, "observation": job.observation, "error": job.error}
+    next_client = PlanningProcess(feedback, job.token, job.port)
+    job.client.close()
+    job.client, job.decision = next_client, None
+    return True
+
+
 def poll_result():
     job = _pending
     if job is None:
@@ -73,25 +165,25 @@ def poll_result():
         window = next((w for w in ctx.window_manager.windows if w.as_pointer() == job.window_ptr), None)
         if not window or window.scene.session_uid != job.scene_uid or not bpy.app.online_access:
             raise PlanError("context_changed", "Planning cancelled because the scene or online access changed")
-        if time.monotonic() - job.started > 60:
+        if time.monotonic() - job.started > (ac.MAX_SECONDS if job.asset else 60):
             raise PlanError("timeout", "Planning deadline exceeded")
         if job.client.process.poll() is None:
             return 0.1
         result = job.client.read()
-        job.payload, usage = validate_reply(result, job.job_id, job.mode)
-        cost = usage["estimated_usd"]
-        tokens = [str(usage[k]) if usage[k] is not None else "?" for k in ("input_tokens", "output_tokens")]
-        session.usage = iface("{seconds:.1f}s · {input}/{output} tokens").format(
-            seconds=usage["elapsed_ms"] / 1000, input=tokens[0], output=tokens[1])
-        session.cost = (iface("Estimated USD {cost:.6f}").format(cost=cost)
-                        if cost is not None else iface("Cost estimate unavailable"))
         with ctx.temp_override(window=window):
-            if not bpy.ops.agama.apply_plan.poll():
-                raise PlanError("context_changed", "Return to Object Mode and submit a new request")
-            bpy.ops.agama.apply_plan('EXEC_DEFAULT', True)
+            if job.asset:
+                if agent_step(ctx, session, job, result):
+                    refresh()
+                    return 0.1
+            else:
+                job.payload, usage = validate_reply(result, job.job_id, job.mode)
+                show_usage(session, usage)
+                if not bpy.ops.agama.apply_plan.poll():
+                    raise PlanError("context_changed", "Return to Object Mode and submit a new request")
+                bpy.ops.agama.apply_plan('EXEC_DEFAULT', True)
     except (ValueError, RuntimeError, OSError) as exc:
         session.failed, session.status, session.detail = True, iface("Generation failed"), str(exc)[:160]
-    stop_pending()
+    stop_pending(cancel=session.failed)
     refresh()
     return None
 
@@ -99,11 +191,14 @@ def poll_result():
 class AGAMA_PG_session(bpy.types.PropertyGroup):
     mode: bpy.props.EnumProperty(name="Planner", items=[
         ('OFFLINE', "Offline demo", "Fixed decorative dagger, no network"),
+        ('AGENT', "Autonomous AI", "Plan and refine a prop with the server language model"),
+        ('BRIEF', "Dimensional brief", "Test the agent loop with a dimensioned part list"),
         ('LIVE', "Server AI", "Use the configured language model"),
         ('DEMO', "Server demo", "Test the connection with a fixed cube fixture")], options={'SKIP_SAVE'})
     token: bpy.props.StringProperty(name="Pairing token", subtype='PASSWORD', maxlen=128, options={'SKIP_SAVE'})
     port: bpy.props.IntProperty(name="Local port", default=8765, min=1, max=65535, options={'SKIP_SAVE'})
     share: bpy.props.BoolProperty(name="Include active mesh metrics", default=False, options={'SKIP_SAVE'})
+    refine: bpy.props.BoolProperty(name="Edit active Agama asset", default=False, options={'SKIP_SAVE'})
     usage: bpy.props.StringProperty(options={'SKIP_SAVE'})
     cost: bpy.props.StringProperty(options={'SKIP_SAVE'})
     prompt: bpy.props.StringProperty(name="Prompt", default=DEFAULT_PROMPT, maxlen=512,
@@ -166,12 +261,26 @@ class AGAMA_OT_request(bpy.types.Operator):
             if not (32 <= len(session.token) <= 128 and session.token.isascii() and session.token.isalnum()):
                 raise ValueError("Enter the development server pairing token")
             key = uuid4().hex
-            mode = "live" if session.mode == 'LIVE' else "demo"
-            request = {"job_id": key, "mode": mode, "prompt": session.prompt,
-                       "inspection": planning_summary(context.active_object) if session.share else []}
+            mode = {"LIVE": "live", "DEMO": "demo", "AGENT": "agent", "BRIEF": "brief"}[session.mode]
+            asset, rows, stamp = None, None, ""
+            if mode in ("agent", "brief"):
+                asset = key
+                if session.refine:
+                    obj = context.active_object
+                    asset = obj.get("agama_job") if obj is not None else None
+                    require(isinstance(asset, str) and root_for(context.scene, asset) is not None
+                            and obj in root_for(context.scene, asset).all_objects[:], "Select an Agama asset part")
+                rows, stamp = inspect_asset(context, asset)
+                require(bool(rows) == session.refine, "Unexpected asset scope")
+                request = {"job_id": key, "mode": mode, "prompt": session.prompt,
+                           "editing": session.refine, "observation": rows}
+            else:
+                request = {"job_id": key, "mode": mode, "prompt": session.prompt,
+                           "inspection": planning_summary(context.active_object) if session.share else []}
             client = PlanningProcess(request, session.token, session.port)
             _pending = Pending(key, mode, context.scene.session_uid, context.window.as_pointer(),
-                               client, time.monotonic())
+                               client, time.monotonic(), asset=asset, observation=rows, stamp=stamp,
+                               token=session.token, port=session.port, has_blockout=bool(rows))
             if not bpy.app.timers.is_registered(poll_result):
                 bpy.app.timers.register(poll_result, first_interval=0.1)
         except (ValueError, OSError, RuntimeError) as exc:
@@ -200,10 +309,15 @@ class AGAMA_OT_apply(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return bool(_pending and _pending.payload and context.mode == 'OBJECT' and context.scene.is_editable
+        return bool(_pending and (_pending.payload or _pending.decision) and context.mode == 'OBJECT' and context.scene.is_editable
                     and context.scene.session_uid == _pending.scene_uid)
 
     def execute(self, context):
+        if _pending.asset:
+            job = _pending
+            job.observation, job.stamp, job.error = apply_batch(
+                context, job.asset, job.job_id, job.revision, job.decision, job.stamp)
+            return {'CANCELLED'} if job.error else {'FINISHED'}
         result = execute_plan(context, _pending.job_id, _pending.payload)
         try:
             show_result(context.window_manager.agama_session, result)
@@ -232,12 +346,18 @@ class AGAMA_PT_modeling(bpy.types.Panel):
         else:
             controls.prop(session, "port")
             controls.prop(session, "token")
-            controls.prop(session, "share")
+            if session.mode in ('BRIEF', 'AGENT'):
+                controls.prop(session, "refine")
+                controls.label(text="Shares part IDs and geometry metrics")
+                if session.mode == 'BRIEF':
+                    controls.label(text="Local dimensional solver")
+            else:
+                controls.prop(session, "share")
             if session.mode == 'DEMO':
                 controls.label(text="Server fixture: inset cube")
-            else:
+            elif session.mode != 'BRIEF':
                 controls.label(text="Sends prompt to the model provider")
-            if session.share:
+            if session.share and session.mode in ('DEMO', 'LIVE'):
                 controls.label(text="Shares counts and dimensions")
         controls.prop(session, "prompt")
         controls.operator("agama.generate" if session.mode == 'OFFLINE' else "agama.request_plan", icon='MESH_DATA')

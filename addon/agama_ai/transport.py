@@ -18,6 +18,12 @@ else:
 
 MAX_REPLY = 256 * 1024
 ERRORS = {
+    "cost_budget": "Task reached its estimated cost budget",
+    "rates_required": "Set server input and output token rates for agent planning",
+    "usage_missing": "Provider did not report token usage",
+    "invalid_brief": "Check the dimensional brief and the selected part IDs",
+    "task_timeout": "Task deadline exceeded",
+    "iteration_budget": "Task reached its planning round limit",
     "pairing_required": "Check the development pairing token",
     "provider_mode_mismatch": "Select the mode configured on the server",
     "job_limit": "Server job limit reached. Try again later",
@@ -69,7 +75,9 @@ def run(request, token, port, stopped):
     key = request["job_id"]
     if not re.fullmatch(r"[a-f0-9]{32}", key) or type(port) is not int or not 1 <= port <= 65535:
         raise NetworkError("Invalid local connection settings")
-    path = "/v1/jobs/" + key
+    collection = "/v2/tasks" if "editing" in request or "revision" in request else "/v1/jobs"
+    path = collection + "/" + key
+    submission = path + "/feedback" if "revision" in request else collection
     body = json.dumps(request, ensure_ascii=False).encode()
     method = "POST"
     failures = 0
@@ -77,7 +85,7 @@ def run(request, token, port, stopped):
     try:
         while not stopped.is_set() and time.monotonic() < deadline:
             try:
-                result = exchange(port, token, method, "/v1/jobs" if method == "POST" else path,
+                result = exchange(port, token, method, submission if method == "POST" else path,
                                   body if method == "POST" else None)
             except (OSError, http.client.HTTPException):
                 failures += 1
@@ -107,6 +115,16 @@ def main():
     watchdog.start()
     try:
         config = json.loads(sys.stdin.buffer.readline(4097))
+        if sys.argv[1] == "--cancel":
+            if re.fullmatch(r"[a-f0-9]{32}", config["job_id"]):
+                exchange(config["port"], config["token"], "DELETE", "/v2/tasks/" + config["job_id"])
+            return
+        request_path = Path(sys.argv[1])
+        try:
+            with request_path.open("rb") as source:
+                request = decode_json(source.read(32769))
+        finally:
+            request_path.unlink(missing_ok=True)
         stopped = threading.Event()
 
         def watch_parent():
@@ -114,7 +132,7 @@ def main():
             stopped.set()
 
         threading.Thread(target=watch_parent, daemon=True).start()
-        reply = run(config["request"], config["token"], config["port"], stopped)
+        reply = run(request, config["token"], config["port"], stopped)
         output = {"result": reply}
     except NetworkError as exc:
         output = {"failure": str(exc)}

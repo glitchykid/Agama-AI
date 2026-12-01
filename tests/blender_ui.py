@@ -1,6 +1,7 @@
 """Display the installed panel, capture its result, then exercise the real undo stack."""
 
 import math
+import importlib
 import os
 from pathlib import Path
 import traceback
@@ -65,6 +66,29 @@ def steps():
             assert bpy.ops.ed.undo() == {'FINISHED'}
         yield
         assert set(ctx.scene.objects.keys()) == base_names | generated
+        ui = importlib.import_module("bl_ext.user_default.agama_ai.ui")
+        session = ctx.window_manager.agama_session
+        session.mode, session.refine = 'BRIEF', False
+        session.prompt = "Folio: base cube 0.73x0.39x0.075 at 0,0,0"
+        with ctx.temp_override(window=window, area=area):
+            assert bpy.ops.agama.request_plan() == {'FINISHED'}
+        seen_step = False
+        for _ in range(24):
+            yield
+            seen_step |= session.status.startswith("Step ")
+            if ui._pending is None:
+                break
+        assert seen_step and not session.failed and session.status.startswith("Completed"), session.detail
+        asset_name = session.detail
+        assert len(bpy.data.collections[asset_name].objects[0].modifiers) == 1
+        with ctx.temp_override(window=window, area=area):
+            assert bpy.ops.ed.undo() == {'FINISHED'}
+        yield
+        assert len(bpy.data.collections[asset_name].objects[0].modifiers) == 0
+        with ctx.temp_override(window=window, area=area):
+            assert bpy.ops.ed.redo() == {'FINISHED'}
+        yield
+        assert len(bpy.data.collections[asset_name].objects[0].modifiers) == 1
     Path("ui-passed").touch()
     print("BLENDER UI PASSED", bpy.app.version_string, flush=True)
 

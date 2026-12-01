@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "agama_ai"
-version = "0.2.0"
+version = "0.3.0"
 name = "Agama AI"
 tagline = "Plan editable props with a local AI backend and Blender tools"
 maintainer = "Agama AI"
@@ -10,10 +10,10 @@ blender_version_min = "4.5.0"
 license = ["SPDX:GPL-3.0-or-later"]
 
 [permissions]
-network = "Send prompts and optional mesh metrics to the local AI server"
+network = "Send prompts and asset measurements to the paired local server"
 
 [build]
 paths = [
-  "__init__.py", "contract.py", "provider.py", "execution.py",
+  "__init__.py", "contract.py", "agent_contract.py", "agent_engine.py", "provider.py", "execution.py",
   "modeling.py", "inspector.py", "ui.py", "remote.py", "transport.py", "LICENSE",
 ]

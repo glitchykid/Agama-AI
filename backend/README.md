@@ -87,6 +87,10 @@ python scripts/check_blender.py --blender blender --planner live
 
 For a free integration test, use `--planner demo`. Add `--ui` to that command to exercise the asynchronous UI and Undo in a temporary window. Unit tests use local HTTP test doubles for provider response shapes, errors and usage. Live inference was not verified during Phase 02 because provider credentials were unavailable.
 
+## Iterative tasks
+
+For iterative planning, select **Autonomous AI** with a live provider or **Dimensional brief** with the demo provider. Set both `AGAMA_INPUT_USD_PER_M` and `AGAMA_OUTPUT_USD_PER_M` before starting a live agent server. They are required for per-task admission. The following v1 limits and optional pricing apply to one-shot jobs. [Agent API v2, budgets and acceptance commands](../docs/autonomous-modeling.md)
+
 ## API v1
 
 The launcher binds to `127.0.0.1:8765`. Override the port with `python -m backend --port 8766` and set the same local port in Blender. Every endpoint requires `Authorization: Bearer <pairing token>`. The server checks the direct loopback peer and Host, rejects browser Origin and forwarding headers, disables proxy-header trust and has no CORS or public API docs. Run a single process for one developer.

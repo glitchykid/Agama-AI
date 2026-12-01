@@ -12,21 +12,34 @@ from .contract import PlanError, decode_json, fields, parse_plan, require
 from .transport import ERRORS, MAX_REPLY
 
 
-class PlanningProcess:
-    def __init__(self, request, token, port):
-        message = json.dumps({"request": request, "token": token, "port": port},
-                             ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
-        require(len(message) <= 4096, "Planning request too large")
-        self.output = tempfile.TemporaryFile()
-        # Pass only runtime paths and locale. Provider credentials belong to the server.
-        env = {k: v for k, v in os.environ.items() if k.upper() in
+def worker(argument, output):
+    env = {k: v for k, v in os.environ.items() if k.upper() in
                {"SYSTEMROOT", "WINDIR", "TMP", "TEMP", "TMPDIR", "LANG", "LC_ALL", "LD_LIBRARY_PATH",
                 "DYLD_LIBRARY_PATH", "PATH"}}
+    return subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).with_name("transport.py")), argument],
+                            stdin=subprocess.PIPE, stdout=output, stderr=subprocess.DEVNULL, env=env,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def cancel_task(key, token, port):
+    process = worker("--cancel", subprocess.DEVNULL)
+    with process.stdin as pipe:
+        pipe.write(json.dumps({"job_id": key, "token": token, "port": port}).encode() + b"\n")
+
+
+class PlanningProcess:
+    def __init__(self, request, token, port):
+        payload = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode()
+        require(len(payload) <= 32768, "Planning request too large")
+        self.output = tempfile.TemporaryFile()
+        self.request_path = None
         try:
-            self.process = subprocess.Popen(
-                [sys.executable, "-I", "-B", str(Path(__file__).with_name("transport.py"))],
-                stdin=subprocess.PIPE, stdout=self.output, stderr=subprocess.DEVNULL, env=env,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            # Keep even a full observation off the UI thread's bounded stdin pipe.
+            with tempfile.NamedTemporaryFile(prefix="agama-request-", delete=False) as pending:
+                self.request_path = Path(pending.name)
+                pending.write(payload)
+            message = json.dumps({"token": token, "port": port}).encode() + b"\n"
+            self.process = worker(str(self.request_path), self.output)
             self.process.stdin.write(message)
             self.process.stdin.flush()
         except (OSError, ValueError):
@@ -34,12 +47,18 @@ class PlanningProcess:
                 self.process.stdin.close()
                 self.process.terminate()
             self.output.close()
+            if self.request_path:
+                self.request_path.unlink(missing_ok=True)
             raise PlanError("client_start", "Could not start the bundled Python client") from None
 
     def close(self):
         # EOF requests server-side cancellation. Releasing this handle never waits for HTTP.
         self.process.stdin.close()
         self.output.close()
+        try:
+            self.request_path.unlink(missing_ok=True)
+        except PermissionError:
+            pass  # On Windows the worker may still have the file open. It unlinks after reading.
 
     def read(self):
         self.output.seek(0)
