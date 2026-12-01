@@ -91,6 +91,8 @@ For a free integration test, use `--planner demo`. Add `--ui` to that command to
 
 For iterative planning, select **Autonomous AI** with a live provider or **Dimensional brief** with the demo provider. Set both `AGAMA_INPUT_USD_PER_M` and `AGAMA_OUTPUT_USD_PER_M` before starting a live agent server. They are required for per-task admission. The following v1 limits and optional pricing apply to one-shot jobs. [Agent API v2, budgets and acceptance commands](../docs/autonomous-modeling.md)
 
+For visual tasks, configure a Chat Completions model that accepts low-detail image inputs and JSON output. Both rate variables apply to planning and critique. [Visual review and live acceptance](../docs/visual-review.md)
+
 ## API v1
 
 The launcher binds to `127.0.0.1:8765`. Override the port with `python -m backend --port 8766` and set the same local port in Blender. Every endpoint requires `Authorization: Bearer <pairing token>`. The server checks the direct loopback peer and Host, rejects browser Origin and forwarding headers, disables proxy-header trust and has no CORS or public API docs. Run a single process for one developer.

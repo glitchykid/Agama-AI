@@ -1,13 +1,17 @@
 """Exercise the installed v2 client, FastAPI planner and actual checkpoint geometry."""
 
 import importlib
+import base64
 import json
 import os
 from pathlib import Path
+import sys
 import time
+from types import SimpleNamespace
 from uuid import uuid4
 
 import bpy
+import numpy as np
 
 ui = importlib.import_module("bl_ext.user_default.agama_ai.ui")
 engine = importlib.import_module("bl_ext.user_default.agama_ai.agent_engine")
@@ -52,13 +56,80 @@ def dimensions(values, target):
 
 assets = []
 for case in fixtures:
+    if not assets and (not live or os.getenv("AGAMA_TEST_VISION")):
+        session.visual = True
+        session.review_stage = "detail" if live else "first"
+        reference = bpy.data.images.new("Test reference", width=64, height=64)
+        try:
+            pixels = np.zeros((64,64,4), np.float32)
+            pixels[:,:,3] = 1
+            pixels[4:60,29:35,:3] = 1
+            reference.pixels.foreach_set(pixels.ravel())
+            reference.file_format = "PNG"
+            reference.filepath_raw = str(Path("reference.png").resolve())
+            reference.save()
+            session.reference_path = reference.filepath_raw
+        finally:
+            bpy.data.images.remove(reference)
     task, stages, root = generate(case["prompt" if live else "brief"])
+    if live and not assets and os.getenv("AGAMA_TEST_VISION"):
+        assert task.reviewed_revision and "Visual review" in session.review_text
     assert "Blockout" in stages[0] and any("Detail" in s for s in stages)
     assert len(root.all_objects) >= len(case["parts"])
     rows = {r["id"]: r for r in task.observation}
     assert all(r["triangles"] > 0 for r in rows.values())
     dimensions(rows[case["measured_part"]]["size"], case["size"])
     if not live:
+        if not assets:
+            assert task.reviewed_revision == 1 and "Measured" in session.review_text and not session.visual
+            assert "silhouette overlap" in session.review_text
+            raster = importlib.import_module("bl_ext.user_default.agama_ai.raster")
+            def diagnostics():
+                return raster.render(ui.snapshot(bpy.context, task.asset))
+            counts = tuple(map(len,(bpy.data.cameras,bpy.data.lights,bpy.data.images,bpy.data.materials)))
+            views = diagnostics()
+            user_cube.location.x += 8
+            bpy.context.view_layer.update()
+            assert diagnostics() == views
+            user_cube.location.x -= 8
+            bpy.context.view_layer.update()
+            assert counts == tuple(map(len,(bpy.data.cameras,bpy.data.lights,bpy.data.images,bpy.data.materials)))
+            assert len(set(views.values())) == 4
+            frames = [np.frombuffer(base64.b64decode(v), np.uint8).reshape(128,128,3) for v in views.values()]
+            assert all(len(np.unique(frame.reshape(-1,3), axis=0)) >= 2 for frame in frames)
+            sheet = np.concatenate(frames,axis=1)[::-1].astype(np.float32)/255
+            rgba = np.ones((128,512,4), np.float32)
+            rgba[:,:,:3] = np.where(sheet <= .04045,sheet/12.92,((sheet+.055)/1.055)**2.4)
+            image = bpy.data.images.new("Diagnostic comparison", width=512, height=128)
+            try:
+                image.pixels.foreach_set(rgba.ravel())
+                image.file_format = "PNG"
+                image.filepath_raw = str(Path("diagnostic-sheet.png").resolve())
+                image.save()
+            finally:
+                bpy.data.images.remove(image)
+            # Compare a deliberately distorted shelf against its own healthy front view.
+            # Import the pure service evaluator only in this installed-ZIP test.
+            sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+            from backend import vision
+            parts = engine.owned(bpy.context.scene,root)
+            west = parts["west"]
+            original = west.scale.copy()
+            try:
+                west.scale.z *= 4
+                bpy.context.view_layer.update()
+                damaged, _ = engine.inspect_asset(bpy.context,task.asset)
+                captures = diagnostics()
+                captures["reference"] = views["front_clay"]
+                expected = task.targets + [dict(task.targets[0],id="cap",mirror_of=None)]
+                review = vision.measured(SimpleNamespace(targets=expected, observation=damaged), vision.frames(captures))
+                assert {"proportions","missing","symmetry","reference"} <= {r["category"] for r in review}, review
+                assert any(r["view"] == "front_clay" for r in review)
+            finally:
+                west.scale = original
+                bpy.context.view_layer.update()
+        else:
+            assert not session.review_text and not task.reviewed_revision
         assert set(rows) == set(case["parts"]) and any("Repair" in s for s in stages)
         assert all(r["modified"] and r["base_faces"] > 0 for r in rows.values())
     assets.append(root)

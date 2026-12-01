@@ -10,6 +10,7 @@ from bpy.app.translations import pgettext_iface as iface
 from bpy.app.handlers import persistent
 
 from . import agent_contract as ac
+from .diagnostics import snapshot, reference_frame
 from .agent_engine import apply_batch, inspect_asset, root_for
 from .contract import PlanError, fields, integer, number, require
 from .execution import execute_plan
@@ -39,6 +40,10 @@ class Pending:
     error: str | None = None
     detailed: bool = False
     has_blockout: bool = False
+    review_requested: bool = False
+    review_stage: str = "detail"
+    reviewed_revision: int = 0
+    reference: str | None = None
 
 
 _pending = None
@@ -92,7 +97,31 @@ def show_usage(session, usage):
                     if cost is not None else iface("Cost estimate unavailable"))
 
 
+def review_text(report, revision):
+    fields(report, ("revision", "measured", "advisory"))
+    require(type(report["revision"]) is int and report["revision"] == revision and revision > 0,
+            "Unexpected visual review revision")
+    lines = [iface("Visual review · step {step}").format(step=revision)]
+    for key, label, maximum in (("measured", "Measured", 64), ("advisory", "Model suggestion", 4)):
+        items = report[key]
+        require(type(items) is list and len(items) <= maximum, "Invalid findings")
+        for item in items:
+            fields(item, ("category","view","evidence","recommendation"))
+            require(all(type(s) is str and 0 < len(s) <= 200 for s in item.values()), "Invalid finding")
+            lines.append(f"{iface(label)} ({item['view']}): {item['evidence']} {item['recommendation']}")
+    if len(lines) == 1:
+        lines.append(iface("No discrepancies reported for this checkpoint."))
+    return "\n".join(lines)
+
+
 def agent_step(ctx, session, job, reply):
+    if job.review_requested:
+        require(type(reply) is dict and "visual_review" in reply, "Server lacks visual review support")
+        report = reply.pop("visual_review")
+        if report is not None:
+            session.review_text = review_text(report, job.reviewed_revision)
+        elif job.reviewed_revision and reply.get("status") not in ("failed", "cancelled"):
+            raise PlanError("missing_review", "Expected a visual review of the submitted images")
     fields(reply, ("version", "job_id", "provider", "status", "revision", "decision", "targets", "error", "usage"))
     require(type(reply["version"]) is int and reply["version"] == 2 and reply["job_id"] == job.job_id,
             "Unexpected agent reply")
@@ -149,6 +178,15 @@ def agent_step(ctx, session, job, reply):
     if not job.error and len(decision["steps"]) > 1:
         session.detail += " " + iface("Next: {goal}").format(goal=decision["steps"][1]["goal"])
     feedback = {"job_id": job.job_id, "revision": job.revision, "observation": job.observation, "error": job.error}
+    if job.review_requested and not job.reviewed_revision and job.error is None and (
+        job.review_stage == "first" or stage == "detail"
+    ):
+        feedback["_render"] = snapshot(ctx, job.asset)
+        feedback["images"] = {}
+        if job.reference is not None:
+            feedback["images"]["reference"] = job.reference
+            job.reference = None
+        job.reviewed_revision = job.revision
     next_client = PlanningProcess(feedback, job.token, job.port)
     job.client.close()
     job.client, job.decision = next_client, None
@@ -199,6 +237,12 @@ class AGAMA_PG_session(bpy.types.PropertyGroup):
     port: bpy.props.IntProperty(name="Local port", default=8765, min=1, max=65535, options={'SKIP_SAVE'})
     share: bpy.props.BoolProperty(name="Include active mesh metrics", default=False, options={'SKIP_SAVE'})
     refine: bpy.props.BoolProperty(name="Edit active Agama asset", default=False, options={'SKIP_SAVE'})
+    visual: bpy.props.BoolProperty(name="Share diagnostic images for this task", options={'SKIP_SAVE'})
+    review_stage: bpy.props.EnumProperty(name="Review after", items=[
+        ('detail', "Detailing", "Inspect the first successful detail pass"),
+        ('first', "First batch", "Inspect the earliest successful checkpoint")], options={'SKIP_SAVE'})
+    reference_path: bpy.props.StringProperty(name="Optional reference PNG", subtype='FILE_PATH', options={'SKIP_SAVE'})
+    review_text: bpy.props.StringProperty(options={'SKIP_SAVE'})
     usage: bpy.props.StringProperty(options={'SKIP_SAVE'})
     cost: bpy.props.StringProperty(options={'SKIP_SAVE'})
     prompt: bpy.props.StringProperty(name="Prompt", default=DEFAULT_PROMPT, maxlen=512,
@@ -222,6 +266,7 @@ class AGAMA_OT_generate(bpy.types.Operator):
     def execute(self, context):
         session = context.window_manager.agama_session
         session.status = iface("Generating demo")
+        session.review_text = ""
         session.detail = ""
         session.usage = session.cost = ""
         session.failed = False
@@ -253,6 +298,7 @@ class AGAMA_OT_request(bpy.types.Operator):
         global _pending
         session = context.window_manager.agama_session
         session.usage = session.cost = session.detail = ""
+        session.review_text = ""
         try:
             if not bpy.app.online_access:
                 raise ValueError("Enable Allow Online Access in Blender Preferences")
@@ -263,6 +309,8 @@ class AGAMA_OT_request(bpy.types.Operator):
             key = uuid4().hex
             mode = {"LIVE": "live", "DEMO": "demo", "AGENT": "agent", "BRIEF": "brief"}[session.mode]
             asset, rows, stamp = None, None, ""
+            review = mode in ("agent", "brief") and session.visual
+            reference = None
             if mode in ("agent", "brief"):
                 asset = key
                 if session.refine:
@@ -274,13 +322,20 @@ class AGAMA_OT_request(bpy.types.Operator):
                 require(bool(rows) == session.refine, "Unexpected asset scope")
                 request = {"job_id": key, "mode": mode, "prompt": session.prompt,
                            "editing": session.refine, "observation": rows}
+                if review:
+                    request["review_requested"] = True
+                    request["review_stage"] = session.review_stage
+                    if session.reference_path:
+                        reference = reference_frame(session.reference_path)
             else:
                 request = {"job_id": key, "mode": mode, "prompt": session.prompt,
                            "inspection": planning_summary(context.active_object) if session.share else []}
             client = PlanningProcess(request, session.token, session.port)
             _pending = Pending(key, mode, context.scene.session_uid, context.window.as_pointer(),
                                client, time.monotonic(), asset=asset, observation=rows, stamp=stamp,
-                               token=session.token, port=session.port, has_blockout=bool(rows))
+                               token=session.token, port=session.port, has_blockout=bool(rows),
+                               review_requested=review, review_stage=session.review_stage, reference=reference)
+            session.visual = False
             if not bpy.app.timers.is_registered(poll_result):
                 bpy.app.timers.register(poll_result, first_interval=0.1)
         except (ValueError, OSError, RuntimeError) as exc:
@@ -348,6 +403,13 @@ class AGAMA_PT_modeling(bpy.types.Panel):
             controls.prop(session, "token")
             if session.mode in ('BRIEF', 'AGENT'):
                 controls.prop(session, "refine")
+                controls.prop(session, "visual")
+                if session.visual:
+                    controls.prop(session, "review_stage")
+                    controls.prop(session, "reference_path")
+                    controls.label(text="Shares 4 asset views and the selected PNG")
+                    controls.label(text="Recipient: configured AI provider" if session.mode == 'AGENT'
+                                   else "Recipient: paired local demo server")
                 controls.label(text="Shares part IDs and geometry metrics")
                 if session.mode == 'BRIEF':
                     controls.label(text="Local dimensional solver")
@@ -373,6 +435,9 @@ class AGAMA_PT_modeling(bpy.types.Panel):
             if session.usage:
                 box.label(text=session.usage, translate=False)
                 box.label(text=session.cost, translate=False)
+            for entry in session.review_text.splitlines():
+                for line in textwrap.wrap(entry, width=max(16, int(context.region.width / 8) - 7)):
+                    box.label(text=line, translate=False)
 
 
 CLASSES = (AGAMA_PG_session, AGAMA_OT_generate, AGAMA_OT_request, AGAMA_OT_cancel,

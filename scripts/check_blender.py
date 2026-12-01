@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "addon" / "agama_ai"
 
 
-def check(blender, ui=False, planner=None, agent=None):
+def check(blender, ui=False, planner=None, agent=None, vision=False):
     executable = shutil.which(blender)
     if not executable:
         raise SystemExit(f"Cannot find Blender executable: {blender}")
@@ -68,8 +68,12 @@ def check(blender, ui=False, planner=None, agent=None):
         if agent:
             with planning_server("demo" if agent == "brief" else "live") as agent_pairing:
                 env.update(agent_pairing)
+                if vision:
+                    env["AGAMA_TEST_VISION"] = "1"
                 run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_agent.py",
                     online=True, timeout=800 if agent == "live" else 120)
+                if agent == "brief":
+                    shutil.copyfile(temp / "diagnostic-sheet.png", ROOT / "dist/diagnostic-sheet.png")
         shutil.copyfile(archive, ROOT / "dist" / filename)
     print(f"Verified package: {ROOT / 'dist' / filename}")
 
@@ -82,5 +86,8 @@ if __name__ == "__main__":
                         help="Test the backend over HTTP. Live sends three potentially billable prompts")
     parser.add_argument("--agent", choices=("brief", "live"),
                         help="Exercise iterative creation and refinement. Live submits four potentially billable tasks")
+    parser.add_argument("--vision", action="store_true", help="Include a synthetic PNG in the first live agent task")
     args = parser.parse_args()
-    check(args.blender, args.ui, args.planner, args.agent)
+    if args.vision and args.agent != "live":
+        parser.error("--vision requires --agent live")
+    check(args.blender, args.ui, args.planner, args.agent, args.vision)

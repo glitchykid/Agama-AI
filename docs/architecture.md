@@ -39,6 +39,10 @@ FastAPI validates request size and fields before creating an in-memory job. The 
 
 V2 adds a server-owned task state machine and a Blender-owned checkpoint on the collection. The planner declares measurable part targets once. Its later tool choices depend on reported geometry, deviations and any tool error. A failed batch restores touched data blocks and transforms. The next planner call receives the failed commands and may choose a new strategy. Freezing the targets prevents accepting a bad result by changing the goal. The short task lifetime keeps the service independent of Blender and external job infrastructure. [Agent protocol, resource limits and trade-offs](autonomous-modeling.md)
 
+## Visual feedback
+
+The optional v2 task fields `review_requested` and `review_stage` authorize one image-bearing feedback message. The server expects the image bundle only on the agreed successful checkpoint. Unchanged retries reuse the existing acknowledgement. The backend builds the image message and validates findings before exposing `visual_review` to the planner and panel. The diagnostic renderer owns its cameras, depth buffers and lighting entirely outside the Blender scene. [Rendering, data boundaries and budgets](visual-review.md)
+
 ## Inspector semantics
 
 `base` counts vertices, edges, polygons and tessellated triangles on the editable mesh. `base_bounds` measures base vertices after applying the object's local transform. Job objects are unparented. `evaluated` repeats the counts after modifiers. `world_bounds` contains the world's axis-aligned minimum, maximum and dimensions from evaluated vertices. Distances use Blender units. Transform rotations in the report use degrees.

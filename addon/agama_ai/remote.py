@@ -30,7 +30,7 @@ def cancel_task(key, token, port):
 class PlanningProcess:
     def __init__(self, request, token, port):
         payload = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode()
-        require(len(payload) <= 32768, "Planning request too large")
+        require(len(payload) <= (384*1024 if "images" in request else 32768), "Planning request too large")
         self.output = tempfile.TemporaryFile()
         self.request_path = None
         try:

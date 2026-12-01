@@ -21,6 +21,7 @@ from contracts.v2.agent_contract import (
 )
 from .providers import ProviderError
 from .task_planner import decide
+from . import vision
 
 MAX_ESTIMATED_USD = 0.20
 
@@ -51,6 +52,9 @@ class AgentTask:
     input_tokens: int = 0
     output_tokens: int = 0
     usage_known: bool = True
+    review_requested: bool = False
+    review_stage: str = "first"
+    review: dict | None = None
 
     def stop(self, state, error=None):
         self.state, self.finished, self.error = state, time.monotonic(), error
@@ -59,6 +63,7 @@ class AgentTask:
     def snapshot(self, key, cfg):
         return {
             "version": 2,
+            **({"visual_review": self.review} if self.review_requested else {}),
             "job_id": key,
             "status": self.state,
             "revision": self.revision,
@@ -88,12 +93,18 @@ class AgentTask:
             "last_commands": self.last_commands,
             "last_error": self.last_error,
             "previous_plan": self.work_plan,
+            **({"visual_review": self.review} if self.review else {}),
         }
 
 
-async def advance(job, provider, cfg):
+async def advance(job, provider, cfg, images=None):
     try:
         async with asyncio.timeout(min(45, max(0, MAX_SECONDS - (time.monotonic() - job.started)))):
+            if images:
+                require(job.calls < MAX_ROUNDS, "Visual review exceeds round limit", "iteration_budget")
+                job.calls += 1
+                job.review = await vision.critique(job, provider, cfg, images, MAX_ESTIMATED_USD)
+                del images
             while job.calls < MAX_ROUNDS:
                 job.calls += 1
                 state = job.context()
@@ -132,6 +143,7 @@ async def advance(job, provider, cfg):
                             "Inspect a successful blockout first",
                         )
                     if stage == "finish":
+                        require(not job.review_requested or job.review is not None, "Inspect diagnostic images first")
                         require(
                             job.detailed and not state["issues"] and job.last_error is None,
                             "Inspect a successful detail or repair and meet every target before finishing",
@@ -168,14 +180,14 @@ async def advance(job, provider, cfg):
         job.stop("failed", "planning_failed")
 
 
-async def body(request):
+async def body(request, limit=MAX_MESSAGE):
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         raise HTTPException(415, "expected_json")
     data = bytearray()
     try:
         async with asyncio.timeout(5):
             async for chunk in request.stream():
-                if len(data) + len(chunk) > MAX_MESSAGE:
+                if len(data) + len(chunk) > limit:
                     raise HTTPException(413, "request_too_large")
                 data.extend(chunk)
         return decode_json(data)
@@ -200,15 +212,24 @@ def install(app, cfg, tasks, admit):
             job.stop("failed", "task_timeout")
         return job
 
-    def schedule(job):
+    def schedule(job, images=None):
         job.state = "planning"
-        job.task = asyncio.create_task(advance(job, app.state.provider, cfg))
+        job.task = asyncio.create_task(advance(job, app.state.provider, cfg, images))
 
     @app.post("/v2/tasks", status_code=202)
     async def start(request: Request):
         data = await body(request)
         try:
-            fields(data, ("job_id", "mode", "prompt", "editing", "observation"))
+            review = data.get("review_requested", False) if type(data) is dict else False
+            require(type(review) is bool, "Invalid review consent")
+            extra = set()
+            if type(data) is dict and "review_requested" in data:
+                extra.add("review_requested")
+                if review and "review_stage" in data:
+                    extra.add("review_stage")
+            fields(data, {"job_id", "mode", "prompt", "editing", "observation"} | extra)
+            stage = data.get("review_stage", "first")
+            require(stage in ("first", "detail"), "Invalid review stage")
             key = data["job_id"]
             require(type(key) is str and re.fullmatch(r"[a-f0-9]{32}", key), "Invalid ID")
             require(type(data["prompt"]) is str and 0 < len(data["prompt"].strip()) <= 512, "Invalid prompt")
@@ -229,7 +250,8 @@ def install(app, cfg, tasks, admit):
         else:
             admit()
             job = tasks[key] = AgentTask(
-                fingerprint, data["prompt"], data["observation"], data["editing"], data["observation"]
+                fingerprint, data["prompt"], data["observation"], data["editing"], data["observation"],
+                review_requested=review, review_stage=stage
             )
             schedule(job)
         return job.snapshot(key, cfg)
@@ -237,9 +259,11 @@ def install(app, cfg, tasks, admit):
     @app.post("/v2/tasks/{key}/feedback", status_code=202)
     async def feedback(key: str, request: Request):
         job = lookup(key)
-        data = await body(request)
+        data = await body(request, vision.LIMIT if job.review_requested else MAX_MESSAGE)
         try:
-            fields(data, ("job_id", "revision", "observation", "error"))
+            visual = type(data) is dict and "images" in data
+            fields(data, ("job_id", "revision", "observation", "error", *(("images",) if visual else ())))
+            require(not visual or job.review_requested, "Image sharing was not requested")
             require(data["job_id"] == key, "Unexpected task")
             integer(1, MAX_ROUNDS)(data["revision"])
             observations(data["observation"])
@@ -253,6 +277,14 @@ def install(app, cfg, tasks, admit):
         if job.state != "awaiting_blender" or job.revision != data["revision"]:
             raise HTTPException(409, "stale_checkpoint")
         action = job.decision
+        expected = (job.review_requested and job.review is None and error is None and
+                    (job.review_stage == "first" or action["stage"] == "detail"))
+        if expected != visual:
+            raise HTTPException(422, "unexpected_visual_evidence")
+        try:
+            images = vision.frames(data["images"]) if visual else None
+        except ValueError:
+            raise HTTPException(422, "invalid_image") from None
         ids = {r["id"] for r in job.observation}
         if error is None:
             ids.update(c["args"]["id"] for c in action["commands"] if "id" in c["args"])
@@ -273,7 +305,7 @@ def install(app, cfg, tasks, admit):
         )
         job.detailed |= action["stage"] == "detail" and error is None
         job.decision = None
-        schedule(job)
+        schedule(job, images)
         return job.snapshot(key, cfg)
 
     @app.get("/v2/tasks/{key}")

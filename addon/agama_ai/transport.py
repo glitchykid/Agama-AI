@@ -18,6 +18,7 @@ else:
 
 MAX_REPLY = 256 * 1024
 ERRORS = {
+    "invalid_critique": "The vision model returned an invalid review",
     "cost_budget": "Task reached its estimated cost budget",
     "rates_required": "Set server input and output token rates for agent planning",
     "usage_missing": "Provider did not report token usage",
@@ -122,7 +123,10 @@ def main():
         request_path = Path(sys.argv[1])
         try:
             with request_path.open("rb") as source:
-                request = decode_json(source.read(32769))
+                payload = source.read(384*1024+1)
+                if len(payload) > 384*1024:
+                    raise NetworkError("Planning request too large")
+                request = decode_json(payload)
         finally:
             request_path.unlink(missing_ok=True)
         stopped = threading.Event()
@@ -132,6 +136,12 @@ def main():
             stopped.set()
 
         threading.Thread(target=watch_parent, daemon=True).start()
+        if "_render" in request:
+            from raster import render
+            try:
+                request["images"].update(render(request.pop("_render")))
+            except ValueError as exc:
+                raise NetworkError(str(exc)) from None
         reply = run(request, config["token"], config["port"], stopped)
         output = {"result": reply}
     except NetworkError as exc:

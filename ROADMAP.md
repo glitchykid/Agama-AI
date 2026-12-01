@@ -12,9 +12,13 @@ The single-user FastAPI development server implements OpenAI and compatible Chat
 
 Phase 03 implements bounded incremental planning, actual Blender feedback, per-batch checkpoints, scoped refinement, curve and mesh tools, and quantitative checks. The dimensioned tests exercise observed deviations and corrections. Real-model decomposition and adaptation on held-out free-text prompts remain open acceptance work. [Phase 03 guide](docs/autonomous-modeling.md)
 
+## Phase 04 · Visual intelligence
+
+Opt-in multi-view diagnostic images, PNG references, silhouette checks and a structured multimodal critique feed the checkpoint planner. Credentialed evaluation of style, material and semantic findings remains open. [Acceptance suite](docs/visual-review.md)
+
 ## Later product milestones
 
-- Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Investigate opt-in multiview inspection separately.
+- Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.
 - Add authentication, durable accounting, tenant isolation and operational safeguards before considering a hosted beta.
 - Validate asset-specific game and rendering workflows with measured topology, UV, PBR, scale, export and visual criteria.
 - Add a truthful sales website, customer dashboard and subscription management after product, payment, legal and distribution decisions. Verify entitlement enforcement and sandbox billing flows before launch.
