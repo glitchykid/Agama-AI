@@ -10,33 +10,43 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**Phase 01 · pre-alpha, version 0.1.0.** The offline demo builds an editable fantasy dagger with a blue faceted blade, scalloped guard, ridged grip and amethyst pommel. Each Generate action creates a new collection containing four mesh objects, four Principled materials and a live Bevel modifier on the guard. All nonblank prompts within the length limit produce this fixed example.
+**Phase 02 · pre-alpha, version 0.2.0.** The extension can send a modeling prompt and optional mesh measurements to a paired FastAPI server. The server calls OpenAI or a configured OpenAI-compatible endpoint, validates its plan and returns token usage, elapsed time and an optional USD cost estimate. Blender validates the plan again before creating an editable collection.
 
-The extension runs entirely inside Blender. No account, API key, network connection or separate ML runtime is required. Hosted planning, visual critique, autonomous repair, training, a website and billing are future work. Technical counts alone do not establish Game Ready or Render Ready quality.
+The installed-ZIP integration was exercised with a deterministic server fixture. Live generation of distinct props is unconfirmed because model credentials were unavailable. The original offline fantasy dagger also works without a server. See the [server setup and real-model acceptance test](backend/README.md).
 
 ## Build and install
 
-Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. Blender itself supplies the extension runtime. Run commands from the repository root. Add the Blender executable to PATH or pass its path with `--blender`. The build and tests require only the Python standard library and Blender.
+Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. Blender itself supplies the extension runtime. Run commands from the repository root. Add the Blender executable to PATH or pass its path with `--blender`. Building the extension requires only the Python standard library and Blender.
 
 ```sh
 python scripts/check_blender.py --blender blender
 ```
 
-This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the background integration suite and writes the verified package to `dist/agama_ai-0.1.0.zip`.
+This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.2.0.zip`.
 
 To build only, create `dist` if needed and run Blender directly.
 
 ```sh
 python -c "from pathlib import Path; Path('dist').mkdir(exist_ok=True)"
 blender --command extension build --source-dir addon/agama_ai --output-dir dist
-blender --command extension validate dist/agama_ai-0.1.0.zip
+blender --command extension validate dist/agama_ai-0.2.0.zip
 ```
 
 1. In Blender, open **Edit → Preferences → Get Extensions**.
-2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.1.0.zip`.
+2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.2.0.zip`.
 3. Ensure **Agama AI** is enabled in **Preferences → Add-ons**. [Blender 4.5 installation guide](https://docs.blender.org/manual/en/4.5/editors/preferences/extensions.html)
 
-## Try the demo
+## Choose a planner
+
+| Blender panel mode | Result |
+| --- | --- |
+| **Server AI** | Plans from the user's text through the configured real model. Select the local port, paste the development pairing token, then **Send and Generate**. Enable Blender online access. |
+| **Server demo** | Exercises the same HTTP/job/Undo path with a fixed inset cube and zero model tokens. |
+| **Offline demo** | Builds the original four-part decorative dagger locally. |
+
+The [development server guide](backend/README.md) includes setup, pairing, supported provider fields, rates and error handling. The optional **Include active mesh metrics** checkbox sends counts and dimensions for one object. No scene file or render is uploaded.
+
+## Try the offline demo
 
 1. Open a scratch scene in Object Mode. The prop appears at the world origin. Hide the default cube in the Outliner if it obscures the result.
 2. In the 3D Viewport press **N**, open **Agama AI**, leave the default prompt or enter up to 512 characters, then click **Generate**.
@@ -46,10 +56,13 @@ blender --command extension validate dist/agama_ai-0.1.0.zip
 
 ## Development and testing
 
+In an activated Python virtual environment:
+
 ```sh
+python -m pip install -r backend/requirements.txt
 python -m unittest discover -s tests -p "test_*.py" -v
-python scripts/check_blender.py --blender blender
-python scripts/check_blender.py --blender blender --ui
+python scripts/check_blender.py --blender blender --planner demo
+python scripts/check_blender.py --blender blender --planner demo --ui
 ```
 
 The optional `--ui` run opens a temporary Blender window, displays the installed panel, performs Generate, Undo and Redo, and saves an actual viewport capture to `dist/demo-viewport.png`. Both integration modes isolate preferences and extension files from the user's normal profile. For a manual UI check, also try a blank prompt, switch to Edit Mode and disable/re-enable the extension.
@@ -64,7 +77,7 @@ Activate it with `.venv\Scripts\Activate.ps1` in PowerShell or `. .venv/bin/acti
 
 ```sh
 python -m pip install ruff==0.14.6
-ruff check addon scripts tests
+ruff check addon backend contracts scripts tests
 ```
 
 Local checks ran on Windows x64 with Blender 4.5.16 LTS and 5.3.0 in background mode. The windowed check ran on 4.5.16. The LTS fixture produced **4 meshes and 786 evaluated triangles**. Background tests check all 13 tool handlers, actual geometry and materials, extension registration, object ownership, replay and rollback. GitHub Actions is configured to run lint, unit tests and the installed-ZIP suite on Linux with a checksum-pinned Blender 4.5.16 archive. macOS and other Blender patch versions require verification.
@@ -74,20 +87,21 @@ Local checks ran on Windows x64 with Blender 4.5.16 LTS and 5.3.0 in background 
 | Path | Contents |
 | --- | --- |
 | `addon/agama_ai/` | Installable extension source, manifest, tool contract, provider, inspector and component license |
+| `backend/` | Loopback FastAPI service, asynchronous provider adapters, job lifecycle, server configuration and setup guide |
 | `contracts/v1/` | Wire format reference and executable example |
 | `scripts/` | Reproducible build, installation and integration runner |
 | `tests/` | Standard-library unit tests, Blender background checks and windowed Undo/Redo check |
 | `.github/workflows/` | CI checks |
 | `docs/architecture.md` | Execution boundaries, limits, design decisions and licensing |
 
-The [architecture notes](docs/architecture.md) describe the path from provider to editable geometry. The [v1 contract](contracts/v1/README.md) lists the tools, parameter units, limits and result fields. Read [AGENTS.md](AGENTS.md) before changing the project. Future `backend/` and `web/` components will be added when their first vertical slices are implemented. See the [roadmap](ROADMAP.md).
+The [architecture notes](docs/architecture.md) describe the path from provider to editable geometry. The [v1 contract](contracts/v1/README.md) lists the tools, parameter units, limits and result fields. Read [AGENTS.md](AGENTS.md) before changing the project. See the [roadmap](ROADMAP.md) for future website and hosted-service work.
 
 ## Known limitations
 
-- The demo ignores prompt semantics. Generation uses one synchronous local plan. There is no remote inference, multiview critic or repair loop.
+- The two demo modes produce fixed assets. Real-model quality requires credentialed evaluation. The development backend serves one developer on loopback and retains job accounting in memory. Visual critique, autonomous repair and production hosting remain future work.
 - The first contract supports job-owned meshes, one live modifier per object and one assigned material per mesh. Face references follow the current base mesh's ordering.
 - Integrity checks measure technical properties. UV layout, texture maps, self-intersections, global normal orientation, export validation and artistic quality need separate checks.
-- Assets appear at a fixed origin. Scene-aware placement, hardware benchmarks and broad platform validation remain open.
+- Demo assets appear at the origin. Live placement follows the validated model plan. Hardware benchmarks and broad platform validation remain open.
 
 ## Licensing and commercial model
 
@@ -95,4 +109,4 @@ The extension manifest specifies GPL-3.0-or-later and the ZIP includes the exten
 
 ## Русский
 
-Agama AI — проект автономного 3D-художника для Blender. В Phase 01 работает локальная демонстрация: кнопка Generate создаёт редактируемый декоративный кинжал и показывает результат проверки геометрии. Для установки соберите ZIP командой выше и выберите **Install from Disk**. Панель находится в **3D Viewport → N → Agama AI**. Облачный ИИ и подписки запланированы на будущие этапы.
+В Phase 02 расширение Agama AI подключается к локальному серверу FastAPI. В панели **3D Viewport → N → Agama AI** выберите **Server AI** для настроенной языковой модели, **Server demo** для проверки сети или **Offline demo** для локального кинжала. Ключ провайдера задаётся на сервере. Сквозная проверка с тестовым провайдером выполнена. Для подтверждения генерации настоящей моделью нужен настроенный доступ. [Инструкция](backend/README.md)

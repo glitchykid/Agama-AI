@@ -1,13 +1,13 @@
 # Product foundation
 
-## One local job
+## Offline generation
 
 The user runs Generate in Object Mode. The operator assigns a fresh UUID and gives the prompt to a planning provider. The provider returns UTF-8 bytes containing a v1 command sequence. The executor validates the entire sequence, runs it in order, links the new collection, inspects the actual Blender data and returns a structured result. The panel displays the collection name and evaluated triangle count.
 
 | Component | Responsibility and reason |
 | --- | --- |
 | `provider.py` | `PlanningProvider.plan(prompt) -> bytes` is independent of Blender. The local fixture constructs one decorative asset. Another provider can produce the same wire format. |
-| `contract.py` | Owns tool names, parameter schemas, reference checks and resource limits. The standard library suffices for the small closed contract. |
+| `contracts/v1/contract.py` | Owns tool names, parameter schemas, reference checks and resource limits. The extension includes a verbatim copy to support native ZIP builds. CI checks the two copies. |
 | `modeling.py` | Explicitly maps each tool name to its reviewed implementation. A job holds direct references to its own Blender data blocks. |
 | `execution.py` | Owns the preflight, main-thread check, deadline, cancellation checkpoints, commit and rollback. |
 | `inspector.py` | Reads editable geometry through Mesh and BMesh, then asks the dependency graph for evaluated geometry. Temporary evaluated meshes are released after measurement. |
@@ -27,7 +27,13 @@ Calling the executor again with the same job ID and exact bytes returns `already
 
 The wire decoder bounds bytes, commands, object counts, mesh input, modifier complexity and edit growth. The executor checks a ten-second elapsed-time budget and an optional cancellation callback between commands and during final inspection. A running native Blender operation has to return before a checkpoint can act. The fixed UI demo runs synchronously on the main thread. The UI offers one-step Undo after generation.
 
-No network request participates in this path. A future remote planner must run I/O outside Blender's main thread, cap response bytes while reading, respect online-access settings and obtain consent for scene data. It must dispatch validated work back to the main thread. The service will own provider access, budgets and entitlements. Its dependency boundary is the versioned wire contract.
+## Server-planned generation
+
+**Blender → loopback FastAPI → configured model → validated plan → Blender.** A session pairing token protects the single-developer listener. The server holds model credentials in its process environment. Its only shared implementation dependency is the standalone, standard-library v1 validator. The existing extension validator's GPL-3.0-or-later notice also applies to the shared copy.
+
+The user explicitly submits the prompt and can opt into a numeric summary of the active mesh. The extension checks Blender online access before submitting. A fixed Python child process performs bounded HTTP outside Blender. It receives JSON over stdin and returns a bounded result in a temporary OS file. A Blender application timer observes completion. The child has no Blender API access and never interprets planner text as code. Closing its input signals cancellation, including when a file is loaded or the extension is disabled. Blender rechecks the originating window, scene, mode and online-access state before applying the plan through one undoable operator.
+
+FastAPI validates request size and fields before creating an in-memory job. The async provider interface takes a prompt and inspector metrics. The real adapter sends the v1 tool reference and returns model text and reported usage. Every provider result goes through server-side validation. Invalid or incomplete output fails the job. The extension revalidates the envelope and the plan before passing the bytes to the transactional executor. Retry identity is scoped to the dev server's short-lived in-memory record and the scene's job collection. [Server configuration, limits and job API](../backend/README.md)
 
 ## Inspector semantics
 

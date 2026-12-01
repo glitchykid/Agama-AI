@@ -1,6 +1,6 @@
 # Modeling commands v1
 
-A planner returns one UTF-8 JSON object with integer `version` equal to 1 and a non-empty `commands` array. Each command has exactly two fields, `tool` and `args`. All listed arguments are required. The executor receives the payload and a separate caller-issued job ID of 32 lowercase hexadecimal characters. The same bytes and job ID identify a retry. The [example plan](example.json) creates a cube, insets one face and inspects it. The [allowlist and field validators](../../addon/agama_ai/contract.py) are the executable specification.
+A planner returns one UTF-8 JSON object with integer `version` equal to 1 and a non-empty `commands` array. Each command has exactly two fields, `tool` and `args`. All listed arguments are required. The executor receives the payload and a separate caller-issued job ID of 32 lowercase hexadecimal characters. The same bytes and job ID identify a retry. The [example plan](example.json) creates a cube, insets one face and inspects it. The [allowlist and field validators](contract.py) are the executable specification. Both the development server and the extension validate the model plan.
 
 Lengths are in Blender units. RGB channels are scene-linear. IDs match `[a-z][a-z0-9_]{0,31}` and must be unique at creation. Resource arguments reference a preceding creation in this job. Face indices are zero-based positions in the current editable mesh. A topology edit can change later face indices.
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Version 1 of the JSON tool contract. No Blender or third-party imports."""
 
 import json
@@ -152,18 +153,23 @@ def check_depth(payload):
             require(depth >= 0, "Unexpected closing JSON delimiter", "invalid_json")
 
 
-def parse_plan(payload):
-    """Accept only a bounded UTF-8 byte stream. Validate all references before execution."""
-    require(type(payload) is bytes and 0 < len(payload) <= MAX_BYTES,
-            "Expected 1..65536 bytes of UTF-8 JSON", "payload_limit")
+def decode_json(payload):
+    """Decode bounded transport data after the caller enforces its endpoint byte limit."""
     check_depth(payload)
     try:
-        plan = json.loads(payload.decode("utf-8"), object_pairs_hook=unique_keys,
+        return json.loads(payload.decode("utf-8"), object_pairs_hook=unique_keys,
                           parse_constant=reject_constant)
     except PlanError:
         raise
     except (ValueError, RecursionError) as exc:
         raise PlanError("invalid_json", "Malformed or excessively nested UTF-8 JSON") from exc
+
+
+def parse_plan(payload):
+    """Accept only a bounded UTF-8 byte stream. Validate all references before execution."""
+    require(type(payload) is bytes and 0 < len(payload) <= MAX_BYTES,
+            "Expected 1..65536 bytes of UTF-8 JSON", "payload_limit")
+    plan = decode_json(payload)
     fields(plan, ("version", "commands"))
     require(type(plan["version"]) is int and plan["version"] == VERSION,
             "Unsupported command format version", "unsupported_version")

@@ -9,11 +9,13 @@ import tempfile
 import tomllib
 import zipfile
 
+from planner_check import planning_server
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "addon" / "agama_ai"
 
 
-def check(blender, ui=False):
+def check(blender, ui=False, planner=None):
     executable = shutil.which(blender)
     if not executable:
         raise SystemExit(f"Cannot find Blender executable: {blender}")
@@ -21,9 +23,10 @@ def check(blender, ui=False):
     manifest = tomllib.loads((SOURCE / "blender_manifest.toml").read_text(encoding="utf-8"))
     filename = f"{manifest['id']}-{manifest['version']}.zip"
     (ROOT / "dist").mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="agama-test-") as directory:
+    with tempfile.TemporaryDirectory(prefix="agama-test-") as directory, planning_server(planner) as pairing:
         temp = Path(directory)
-        env = os.environ.copy()
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("AGAMA_", "OPENAI_"))}
+        env.update(pairing)
         for kind in ("resources", "extensions", "config", "scripts", "datafiles"):
             path = temp / kind
             path.mkdir()
@@ -32,9 +35,9 @@ def check(blender, ui=False):
         scratch.mkdir()
         env.update({key: str(scratch) for key in ("TMP", "TEMP", "TMPDIR")})
 
-        def run(*args):
-            subprocess.run([executable, "--background", "--offline-mode", *map(str, args)],
-                           check=True, env=env, cwd=temp, timeout=120)
+        def run(*args, online=False, timeout=120):
+            subprocess.run([executable, "--background", "--online-mode" if online else "--offline-mode",
+                            *map(str, args)], check=True, env=env, cwd=temp, timeout=timeout)
 
         archive = temp / filename
         # Some Blender builds fall back to the real user profile if a path is missing.
@@ -51,8 +54,12 @@ def check(blender, ui=False):
                 raise RuntimeError("Unexpected ZIP contents or CRC failure")
         run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
         run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_smoke.py")
+        if planner:
+            run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_planning.py",
+                online=True, timeout=210)
         if ui:
-            subprocess.run([executable, "--offline-mode", "-p", "40", "40", "1280", "800",
+            subprocess.run([executable, "--online-mode" if planner == "demo" else "--offline-mode",
+                            "-p", "40", "40", "1280", "800",
                             "--python-exit-code", "1", "--python", str(ROOT / "tests" / "blender_ui.py")],
                            check=True, env=env, cwd=temp, timeout=120)
             if not (temp / "ui-passed").exists():
@@ -66,5 +73,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blender", default="blender", help="Blender executable name or path")
     parser.add_argument("--ui", action="store_true", help="Also open a temporary window and verify Undo")
+    parser.add_argument("--planner", choices=("demo", "live"),
+                        help="Test the backend over HTTP. Live sends three potentially billable prompts")
     args = parser.parse_args()
-    check(args.blender, args.ui)
+    check(args.blender, args.ui, args.planner)

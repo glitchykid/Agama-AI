@@ -72,5 +72,6 @@ Canonical repository: `https://github.com/glitchykid/Agama-AI.git` (`origin`). D
 ## 10. Phase 01 contributor entry points
 
 - The canonical remote uses Git's SHA-256 object format. Clone it for new workspaces and keep CI checkout compatible with SHA-256 repositories.
-- Keep the v1 wire reference and example in `contracts/v1/` aligned with the executable tool schemas in `addon/agama_ai/contract.py`. Blender implementations live in `modeling.py`. The demo provider goes through the same parser and executor as any future planner.
+- Keep the v1 wire reference and example aligned with the standalone validator in `contracts/v1/contract.py`. Copy that module verbatim to `addon/agama_ai/contract.py` for direct Blender ZIP builds. CI checks copy parity. The backend imports only the standalone contract. Blender implementations live in `modeling.py`.
 - Run the unit suite and the installed-ZIP smoke check documented in README.md after tool or packaging changes. Use `scripts/check_blender.py --ui` with the documented Python interpreter and Blender executable for panel and Undo/Redo changes.
+- For backend integration changes use `--planner demo` in the installed-ZIP suite. Only use `--planner live` when a real configured provider and permission for the associated usage are available. Distinguish transport fixtures from measured live generation.

@@ -11,6 +11,15 @@ def counts(mesh):
             "polygons": len(mesh.polygons), "triangles": len(mesh.loop_triangles)}
 
 
+def planning_summary(obj):
+    """Only numeric statistics for one explicitly shared active base mesh."""
+    if obj is None or obj.type != "MESH":
+        return []
+    if len(obj.data.loops) > 32768 or len(obj.data.vertices) > 32768 or len(obj.data.edges) > 32768:
+        raise ValueError("Active mesh exceeds the planning inspection limit")
+    return [{**counts(obj.data), "dimensions": list(obj.dimensions)}]
+
+
 def geometry_health(mesh):
     bm = bmesh.new()
     try:

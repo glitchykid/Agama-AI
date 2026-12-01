@@ -1,16 +1,19 @@
 schema_version = "1.0.0"
 id = "agama_ai"
-version = "0.1.0"
+version = "0.2.0"
 name = "Agama AI"
-tagline = "Build and inspect an editable fantasy prop with local demo tools"
+tagline = "Plan editable props with a local AI backend and Blender tools"
 maintainer = "Agama AI"
 type = "add-on"
 tags = ["3D View", "Add Mesh", "Modeling"]
 blender_version_min = "4.5.0"
 license = ["SPDX:GPL-3.0-or-later"]
 
+[permissions]
+network = "Send prompts and optional mesh metrics to the local AI server"
+
 [build]
 paths = [
   "__init__.py", "contract.py", "provider.py", "execution.py",
-  "modeling.py", "inspector.py", "ui.py", "LICENSE",
+  "modeling.py", "inspector.py", "ui.py", "remote.py", "transport.py", "LICENSE",
 ]

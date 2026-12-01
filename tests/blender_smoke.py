@@ -53,6 +53,12 @@ def run_tests():
     cube.name = "Blade"
     cube.location.x = 7
     original = scene_snapshot(cube)
+    if not bpy.app.online_access:
+        settings = ctx.window_manager.agama_session
+        settings.mode = 'LIVE'
+        assert bpy.ops.agama.request_plan() == {'CANCELLED'}
+        assert "Online Access" in settings.detail and settings.failed
+        settings.mode = 'OFFLINE'
 
     # UI entry, failure, second generation and saved user data.
     session = ctx.window_manager.agama_session

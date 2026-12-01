@@ -1,6 +1,7 @@
 """Display the installed panel, capture its result, then exercise the real undo stack."""
 
 import math
+import os
 from pathlib import Path
 import traceback
 
@@ -46,6 +47,24 @@ def steps():
         assert bpy.ops.ed.redo() == {'FINISHED'}
     yield
     assert set(ctx.scene.objects.keys()) == base_names | generated
+    if os.getenv("AGAMA_TEST_MODE") == "demo":
+        session = ctx.window_manager.agama_session
+        session.mode, session.share = 'DEMO', True
+        session.token = os.environ["AGAMA_TEST_PAIRING"]
+        session.port = int(os.environ["AGAMA_TEST_PORT"])
+        with ctx.temp_override(window=window, area=area):
+            assert bpy.ops.agama.request_plan() == {'FINISHED'}
+        for _ in range(20):
+            yield
+            if session.failed or session.usage:
+                break
+        assert not session.failed and session.usage, (session.status, session.detail)
+        remote_names = set(ctx.scene.objects.keys()) - base_names - generated
+        assert len(remote_names) == 1
+        with ctx.temp_override(window=window, area=area):
+            assert bpy.ops.ed.undo() == {'FINISHED'}
+        yield
+        assert set(ctx.scene.objects.keys()) == base_names | generated
     Path("ui-passed").touch()
     print("BLENDER UI PASSED", bpy.app.version_string, flush=True)
 
