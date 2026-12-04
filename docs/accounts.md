@@ -38,7 +38,7 @@ The server accepts only the fixed Blender public client and the modeling scope t
 
 The local address, Host and origin are checked. Account POSTs are limited to 90 per minute per service and 16 KiB. Allauth applies additional limits to login, signup, recovery and verification. Modeling admission and request budgets also apply. Account pages use CSRF protection for browser mutations, HttpOnly cookies, no-store responses and a restrictive content policy. Only the numeric loopback origin is supported. Public hosting requires reviewed HTTPS, secure cookies, distributed limits, mail operations, backups and their retention policy.
 
-Job history contains identifiers, time, outcome and measured usage. It excludes prompts, device secrets, images and meshes. Optional experience capture has separate consent. Reusing an admitted job identifier cannot create a second history entry. Tasks left open on a server restart appear as interrupted. History is operational metering and contains estimates where provider rates were configured.
+Job history contains identifiers, time, outcome and measured usage. It excludes prompts, device secrets, images and meshes. Optional experience capture has separate consent. Reusing an admitted job identifier cannot create a second history entry. Tasks left open on a server restart appear as interrupted. History is operational metering and contains estimates where provider rates were configured. Paid jobs also use the transactional subscription ledger. [Billing and credits](billing.md)
 
 All signed-up accounts start with access to their own workspace. An operator with shell access can grant or remove read-only aggregate job counts. The support view at `/account/service/` has no private job details or account-management actions.
 

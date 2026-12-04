@@ -124,10 +124,10 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             return JSONResponse({"detail": "account_login_required" if accounts else "pairing_required"}, 401)
         return await call_next(request)
 
-    async def generate(job, spec, owner):
+    async def generate(job, spec, owner, planner):
         try:
             async with asyncio.timeout(45):
-                reply = await app.state.provider.plan(spec.prompt, [x.model_dump() for x in spec.inspection])
+                reply = await planner.plan(spec.prompt, [x.model_dump() for x in spec.inspection])
                 job.input_tokens, job.output_tokens = reply.input_tokens, reply.output_tokens
                 if cfg.provider == "demo":
                     job.estimated_usd = 0.0
@@ -157,7 +157,11 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
                 await accounts.record(owner, "planner", job.snapshot(spec.job_id, cfg))
 
     async def check_deadlines():
+        next_billing = 0
         while True:
+            if time.monotonic() >= next_billing:
+                await accounts.billing_tick()
+                next_billing = time.monotonic() + 60
             await asyncio.sleep(2)
             for (owner, key), job in list(agents.items()):
                 if job.state == "awaiting_blender" and time.monotonic() - job.started >= agent.MAX_SECONDS:
@@ -173,14 +177,18 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             for key in [k for k, j in pool.items() if j.finished is not None and j.finished <= now - 300]:
                 del pool[key]
 
-    def admit():
+    async def admit(owner, mode, key):
         prune()
         now = time.monotonic()
         expire(starts, now)
         active = sum(j.finished is None for pool in (jobs, agents) for j in pool.values())
         if len(starts) >= 6 or active >= 2 or len(jobs) + len(agents) >= 64:
             raise HTTPException(429, "job_limit")
+        planner = app.state.provider
+        if accounts:
+            planner = await accounts.begin(owner, mode, key, cfg, planner)
         starts.append(now)
+        return planner
 
     @app.post("/v1/jobs", status_code=202)
     async def submit(request: Request):
@@ -211,11 +219,9 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
                 if jobs[key].digest != digest:
                     raise HTTPException(409, "job_conflict")
                 return jobs[key].snapshot(spec.job_id, cfg)
-            admit()
-            if accounts:
-                await accounts.begin(key[0], "planner", spec.job_id)
+            planner = await admit(key[0], "planner", spec.job_id)
             job = jobs[key] = Job(digest)
-            job.task = asyncio.create_task(generate(job, spec, key[0]))
+            job.task = asyncio.create_task(generate(job, spec, key[0], planner))
         return job.snapshot(spec.job_id, cfg)
 
     def lookup(key):

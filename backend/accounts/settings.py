@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+from django.utils.crypto import salted_hmac
 from psycopg.conninfo import conninfo_to_dict
 
 SECRET_KEY = os.environ["AGAMA_ACCOUNT_SECRET"]
@@ -27,6 +28,7 @@ INSTALLED_APPS = [
     "allauth.usersessions",
     "oauth2_provider",
     "backend.accounts.apps.AccountsConfig",
+    "backend.billing",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -128,3 +130,10 @@ LOGGING = {
         "django.security": {"handlers": ["null"], "propagate": False},
     },
 }
+
+# Domain-separated sandbox webhook key. Operators can rotate it independently.
+BILLING_WEBHOOK_KEY = os.environ.get("AGAMA_BILLING_WEBHOOK_SECRET") or salted_hmac(
+    "agama.billing.webhook.v1", "sandbox", secret=SECRET_KEY, algorithm="sha256"
+).hexdigest()
+if len(BILLING_WEBHOOK_KEY) < 32:
+    raise ValueError("Use at least 32 characters for the sandbox webhook secret")

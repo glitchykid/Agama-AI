@@ -87,3 +87,5 @@ Canonical repository: `https://github.com/glitchykid/Agama-AI.git` (`origin`). D
 
 - Keep the account host on the numeric loopback origin. The modeling API in account mode must derive the owner from a live, scoped device credential. Keep development pairing as a separate server mode.
 - Run the account acceptance suite in a disposable PostgreSQL cluster after changing login, device grants, usage history or deletion. The account guide describes the installed Blender check and optional browser UI path. Keep credentials out of Blender files, subprocess arguments, test logs and generated artifacts.
+
+- Run the disposable PostgreSQL suite with `--billing` for subscription, inference metering or webhook changes. Use `--accounts --billing` with Blender for the installed client and browser paths. Keep public prices separate from sandbox fixtures. Never use live payment credentials in these checks.

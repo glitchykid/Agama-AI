@@ -89,3 +89,8 @@ Next.js App Router and TypeScript pre-render the English product pages in the we
 ## Browser accounts and modeling identity
 
 The optional single-process host dispatches account pages and device authorization to Django, modeling APIs to FastAPI, and public pages to the static Next.js export. Django and allauth own password hashing, CSRF, email flows and web sessions. Django OAuth Toolkit issues a scoped token for each browser-approved Blender connection. FastAPI maps its digest to a verified account on every request. Each admission creates a PostgreSQL history row with a unique owner, workflow and job ID. Background work records measured usage, including tasks whose clients disconnect. The extension receives credentials through anonymous pipes and holds the access token in process memory. A separate support permission grants aggregate status counts. [Setup, design boundaries and tests](accounts.md)
+
+
+## Subscription and inference accounting
+
+The account service hands checkout and portal navigation, signed events and periodic reconciliation to a replaceable billing provider. The sandbox records outgoing deliveries before projecting receipts into monthly PostgreSQL funding periods. The receipt, period and initial ledger entry commit atomically. An account row, job reservation and the model adapter connect both modeling APIs to the same charge policy. Each call is marked before dispatch and measured at the provider boundary. Settlement locks the original period, charges known tokens once and returns the unused hold. Unknown provider usage stays pending until receipt reconciliation. [Sandbox lifecycle, ledger and cost reports](billing.md)

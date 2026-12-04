@@ -72,7 +72,7 @@ jobs:
       - name: Verify signup, browser approval, account isolation and revocation
         env:
           AGAMA_TEST_ACCOUNT_BROWSER: chrome
-        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_memory.py --accounts --pg-bin "$(pg_config --bindir)" --blender "$AGAMA_CI_BLENDER"'
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_memory.py --accounts --billing --pg-bin "$(pg_config --bindir)" --blender "$AGAMA_CI_BLENDER"'
       - name: Prepare the isolated skill worker
         run: command -v bwrap || (sudo apt-get update -qq && sudo apt-get install -y bubblewrap)
       - name: Compare memory, evaluate private skill versions and compose a held-out asset

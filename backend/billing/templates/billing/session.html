@@ -1,0 +1,10 @@
+{% extends "allauth/layouts/base.html" %}{% block content %}
+{% if mode == 'checkout' %}<h1>Test checkout</h1><p>{{ plan.code }} · USD {{ plan.usd }} in simulated monthly payments · {{ plan.credits }} credits · {{ plan.generations }} generations per period.</p>
+<form method="post">{% csrf_token %}<button name="action" value="paid">Confirm simulated payment</button> <button name="action" value="failed">Simulate declined payment</button></form>
+{% else %}<h1>Test billing portal</h1><p>Current plan: {{ sub.plan }} · {{ sub.state }}.</p>
+<form method="post">{% csrf_token %}
+{% if sub.state == 'active' %}<label>Plan for next renewal <select name="plan">{% for plan in plans %}<option>{{ plan.code }}</option>{% endfor %}</select></label>
+<button name="action" value="change">Schedule plan change</button>
+{% if sub.cancel_at_end %}<button name="action" value="resume">Keep subscription</button>{% else %}<button name="action" value="cancel">Cancel at period end</button>{% endif %}
+{% elif sub.state == 'past_due' %}<button name="action" value="paid">Retry simulated payment</button> <button name="action" value="ended">End subscription</button>{% endif %}</form>
+{% endif %}<p><a href="{% url 'billing' %}">Return to billing</a></p>{% endblock %}

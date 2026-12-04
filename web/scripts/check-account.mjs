@@ -29,7 +29,15 @@ try {
   await page.getByText(code, { exact: true }).waitFor();
   await page.getByRole("button", { name: "Allow device" }).click();
   await page.getByRole("heading", { name: "Device decision saved" }).waitFor();
-  console.log("BROWSER ACCOUNT FLOW PASSED");
+  await page.getByRole("link", { name: "Open workspace" }).click();
+  await page.getByRole("link", { name: "Billing and credits" }).click();
+  await page.getByRole("button", { name: "Test checkout" }).first().click();
+  await page.getByRole("button", { name: "Confirm simulated payment" }).click();
+  await page.getByText(/640 available credits/).waitFor();
+  await page.getByRole("button", { name: "Open test billing portal" }).click();
+  await page.getByRole("button", { name: "Cancel at period end" }).click();
+  await page.getByText("Cancellation scheduled for the period end.").waitFor();
+  console.log("BROWSER ACCOUNT AND SANDBOX BILLING FLOW PASSED");
 } finally {
   await browser.close();
 }

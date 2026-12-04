@@ -22,7 +22,7 @@ while not account.credential(session) and time.monotonic() < deadline:
     time.sleep(0.05)
 assert account.credential(session), account.state.message
 session.mode, session.prompt, session.share = (
-    "DEMO",
+    "LIVE" if os.getenv("AGAMA_TEST_METERED") == "1" else "DEMO",
     "Create the account test mesh",
     True,
 )

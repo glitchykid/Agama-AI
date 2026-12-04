@@ -15,7 +15,7 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def check(pg_bin, blender, skills=False, accounts=False):
+def check(pg_bin, blender, skills=False, accounts=False, billing=False):
     def pg(tool, *args):
         subprocess.run([str(pg_bin / tool), *map(str, args)], check=True, timeout=60)
 
@@ -74,12 +74,15 @@ def check(pg_bin, blender, skills=False, accounts=False):
                 subprocess.run([sys.executable, *args], cwd=ROOT, env=env, check=True, timeout=360)
 
             run("-m", "backend.experience")
-            if accounts:
+            if accounts or billing:
                 env["AGAMA_PROVIDER"] = "demo"
                 env["AGAMA_ACCOUNT_SECRET"] = secrets.token_urlsafe(50)
                 run("-m", "backend.accounts", "migrate", "--noinput")
                 run("-m", "backend.accounts", "setup_devices")
-                run("-m", "tests.account_acceptance", str(blender))
+                if billing:
+                    run("-m", "tests.billing_acceptance", *([str(blender)] if accounts else []))
+                if accounts:
+                    run("-m", "tests.account_acceptance", str(blender))
                 return
             run(
                 "-m",
@@ -118,5 +121,6 @@ if __name__ == "__main__":
     parser.add_argument("--blender", default="blender")
     parser.add_argument("--skills", action="store_true", help="Also evaluate skill revisions in an isolated Linux Blender")
     parser.add_argument("--accounts", action="store_true", help="Run the private account acceptance suite")
+    parser.add_argument("--billing", action="store_true", help="Run the sandbox subscription and ledger suite")
     args = parser.parse_args()
-    check(args.pg_bin.resolve(), args.blender, args.skills, args.accounts)
+    check(args.pg_bin.resolve(), args.blender, args.skills, args.accounts, args.billing)

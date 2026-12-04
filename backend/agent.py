@@ -79,6 +79,7 @@ class AgentTask:
     strategies: list = field(default_factory=list)
     sources: list = field(default_factory=list)
     trace: list = field(default_factory=list)
+    provider: object = field(default=None, repr=False)
 
     def stop(self, state, error=None):
         self.state, self.finished, self.error = state, time.monotonic(), error
@@ -377,7 +378,7 @@ def install(app, cfg, tasks, admit, store=None, accounts=None):
                         return
                     job.sources = [hit["source"] for hit in hits]
                     job.strategies = [hit["strategy"] for hit in hits]
-            await advance(job, app.state.provider, cfg, images)
+            await advance(job, job.provider, cfg, images)
             if job.capture and job.finished is not None:
                 try:
                     await library.archive(owner, key, job, cfg)
@@ -445,15 +446,14 @@ def install(app, cfg, tasks, admit, store=None, accounts=None):
                 if job.digest != fingerprint:
                     raise HTTPException(409, "job_conflict")
             else:
-                admit()
-                if accounts:
-                    await accounts.begin(owner, "agent", key)
+                planner = await admit(owner, "agent", key)
                 job = tasks[task_key] = AgentTask(
                     fingerprint,
                     data["prompt"],
                     data["observation"],
                     data["editing"],
                     data["observation"],
+                    provider=planner,
                     category=memory.get("category", ""),
                     capture=memory.get("capture", False),
                     recall=memory.get("recall", False),

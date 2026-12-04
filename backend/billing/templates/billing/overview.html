@@ -1,0 +1,18 @@
+{% extends "allauth/layouts/base.html" %}{% block content %}
+<h1>Billing sandbox</h1><p>All plans, USD amounts and credits on this page are test fixtures. No money changes hands.</p>
+{% if sub %}<p>Subscription: <strong>{{ sub.state }}</strong> · {{ sub.plan }}{% if sub.due %} · period ends {{ sub.due|date:"Y-m-d H:i" }} UTC{% endif %}.</p>
+{% if sub.cancel_at_end %}<p>Cancellation scheduled for the period end.</p>{% endif %}
+{% if sub.next_plan %}<p>Next paid period: {{ sub.next_plan }}.</p>{% endif %}{% endif %}
+{% if cycle %}<h2>Most recent paid period</h2><p>{{ balance.0 }} {% if active_period %}available credits{% else %}expired credits{% endif %} · {{ balance.1 }} held · {{ cycle.reservation_set.count }} / {{ cycle.generations }} generations admitted.</p>{% endif %}
+<p>One credit covers up to 1,000 reported input and output tokens combined, rounded once per job. A one-shot job reserves {{ hold.planner }} credits and an agent job reserves {{ hold.agent }}. Each admitted job uses one generation. Unused credits are released to the original period. Unspent credits expire with that period.</p>
+{% if not sub or sub.state == 'new' or sub.state == 'ended' %}
+<h2>Monthly test plans</h2>{% for plan in plans %}<form method="post" action="{% url 'billing-start' %}">{% csrf_token %}
+<input type="hidden" name="plan" value="{{ plan.code }}"><p>{{ plan.code }} · USD {{ plan.usd }} per month · {{ plan.credits }} credits · {{ plan.generations }} generations
+<button>Test checkout</button></p></form>{% endfor %}
+{% else %}<form method="post" action="{% url 'billing-start' %}">{% csrf_token %}<button name="mode" value="portal">Open test billing portal</button></form>{% endif %}
+<h2>Subscription activity</h2><ul>{% for event in events %}<li>{{ event.created|date:"Y-m-d H:i" }} UTC · {{ event.action }} · revision {{ event.revision }}</li>{% empty %}<li>No provider events.</li>{% endfor %}</ul>
+<h2>Credit ledger</h2><div class="table"><table><tr><th>Time (UTC)</th><th>Operation</th><th>Available change</th><th>Held change</th><th>Job</th></tr>
+{% for e in entries %}<tr><td>{{ e.created|date:"Y-m-d H:i" }}</td><td>{{ e.kind }}</td><td>{{ e.available }}</td><td>{{ e.held }}</td><td>{{ e.reservation.run.key|default:"—" }}</td></tr>{% empty %}<tr><td colspan="5">No credit operations.</td></tr>{% endfor %}</table></div>
+{% if entries.has_previous %}<a href="?page={{ entries.previous_page_number }}">Previous</a>{% endif %} {% if entries.has_next %}<a href="?page={{ entries.next_page_number }}">Next</a>{% endif %}
+{% if perms.billing.monitor_costs %}<p><a href="{% url 'billing-report' %}">Cost and margin report</a></p>{% endif %}
+{% endblock %}

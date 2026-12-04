@@ -38,18 +38,22 @@ Private declarative skill discovery, bounded composition, isolated Blender compa
 
 ## Phase 10 · Commercial website
 
-The static English product site presents actual Blender work, technical guides and the verified source build. Pricing, billing, legal publication and production hosting remain pending. [Website workflows and private review](web/README.md)
+The static English product site presents actual Blender work, technical guides and the verified source build. Commercial pricing, live payment processing, legal publication and production hosting remain pending. [Website workflows and private review](web/README.md)
 
 ## Phase 11 · Accounts and authentication
 
-The private development host supports verified email accounts, browser sessions, device authorization, revocation, private usage history and account erasure. Public deployment and billing remain pending. [Account guide](docs/accounts.md)
+The private development host supports verified email accounts, browser sessions, device authorization, revocation, private usage history and account erasure. Public deployment remains pending. [Account guide](docs/accounts.md)
+
+## Phase 12 · Subscription sandbox and metered modeling
+
+Verified accounts can use local test checkout and a monthly billing portal. The private server enforces generation and credit budgets and records measured inference, refunds of unused holds and gross contribution. A real payments partner, commercial prices and public launch remain pending. [Billing lifecycle and acceptance suite](docs/billing.md)
 
 ## Later product milestones
 
 - Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.
-- Harden the account service for hosted operation, add durable billing accounting, tenant-isolation testing at hosted scale and operational safeguards before considering a hosted beta.
+- Harden the account service for hosted operation, extend tenant-isolation testing at hosted scale and operational safeguards before considering a hosted beta.
 - Validate asset-specific game and rendering workflows with measured topology, UV, PBR, scale, export and visual criteria.
-- Add subscription management to the customer dashboard after product, payment, legal and distribution decisions. Verify entitlement enforcement and sandbox billing flows before launch.
+- Select a payment provider after business and market review. Verify its hosted checkout, invoice reconciliation, tax treatment, refunds and financial retention before launch.
 - Evaluate opt-in retrieval of reviewed strategies against held-out tasks. Organic anatomy, characters, creatures and any model training require separate research and evaluation.
 
 No dates, prices, paid providers or production deployments have been selected.

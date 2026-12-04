@@ -68,6 +68,7 @@ device_urls = [
     path("revoke_token/", oauth.RevokeTokenView.as_view(), name="revoke-token"),
 ]
 urlpatterns = [
+    path("account/billing/", include("backend.billing.urls")),
     path("account/", views.dashboard, name="dashboard"),
     path("account/devices/<int:pk>/revoke/", views.revoke_device),
     path("account/delete/", views.delete_account),

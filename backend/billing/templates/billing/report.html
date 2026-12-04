@@ -1,0 +1,7 @@
+{% extends "allauth/layouts/base.html" %}{% block content %}<h1>Sandbox cost and margin</h1>
+<p>Simulated subscription receipts: USD {{ report.receipts }} · estimated inference cost from measured usage: USD {{ report.cost|floatformat:8 }} · calls awaiting measurement: {{ report.pending }}.</p>
+<p>Gross contribution: USD {{ report.contribution|floatformat:6|default:"—" }} · margin {{ report.percent|floatformat:2|default:"—" }}%. Open measurements suppress final margin. Infrastructure, payment fees and taxes are excluded.</p>
+<p>Each settled job receives its charged fraction of the period's test revenue. Unused credits have no job allocation.</p>
+<div class="table"><table><tr><th>Job</th><th>Model</th><th>State</th><th>Credits</th><th>Measured cost (USD)</th><th>Allocated revenue (USD)</th><th>Contribution (USD)</th><th>Margin (%)</th><th>Calls to reconcile</th></tr>
+{% for r in rows %}<tr><td>{{ r.job }}</td><td>{{ r.model }}</td><td>{{ r.state }}</td><td>{{ r.credits }}</td><td>{{ r.cost|floatformat:8 }}</td><td>{{ r.allocated|floatformat:8|default:"—" }}</td><td>{{ r.margin|floatformat:8|default:"—" }}</td><td>{{ r.percent|floatformat:2|default:"—" }}</td><td>{{ r.pending_ids|join:", " }}</td></tr>{% endfor %}</table></div>
+{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %} {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}{% endblock %}

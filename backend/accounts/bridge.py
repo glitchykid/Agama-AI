@@ -1,10 +1,17 @@
 """Tenant identity and durable usage at the FastAPI boundary."""
 
+import asyncio
 import hashlib
+import logging
 import re
 
 from asgiref.sync import sync_to_async
-from django.db import IntegrityError, close_old_connections
+from django.db import DatabaseError, IntegrityError, close_old_connections, transaction
+
+from backend.billing import ledger
+from backend.billing.models import Reservation
+from backend.billing.meter import MeteredProvider
+from backend.billing.provider import BillingError, provider
 from django.utils import timezone
 from fastapi import HTTPException
 from oauth2_provider.models import AccessToken
@@ -45,14 +52,48 @@ def principal(header):
 
 
 @database_call
-def begin(owner, mode, key):
+@transaction.atomic
+def _begin(owner, mode, key, cfg, delegate):
     try:
-        Run.objects.create(user_id=int(owner[5:]), mode=mode, key=key)
+        run = Run.objects.create(user_id=int(owner[5:]), mode=mode, key=key)
+        if cfg.provider == "demo":
+            return delegate
+        if cfg.input_rate is None or cfg.output_rate is None:
+            raise HTTPException(503, "rates_required")
+        reservation = ledger.reserve(run, cfg)
+        return MeteredProvider(delegate, reservation.pk, database_call)
+    except BillingError as exc:
+        raise HTTPException(402, str(exc)) from None
     except IntegrityError:
         raise HTTPException(409, "job_identity_unavailable") from None
 
 
+async def begin(owner, mode, key, cfg, delegate):
+    admission = asyncio.create_task(_begin(owner, mode, key, cfg, delegate))
+    try:
+        return await asyncio.shield(admission)
+    except asyncio.CancelledError:
+        # The database thread may already have committed while the request was cancelled.
+        await admission
+        await record(
+            owner,
+            mode,
+            {
+                "job_id": key,
+                "status": "cancelled",
+                "usage": {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "estimated_usd": 0,
+                    "elapsed_ms": 0,
+                },
+            },
+        )
+        raise
+
+
 @database_call
+@transaction.atomic
 def record(owner, mode, snapshot):
     usage = snapshot["usage"]
     Run.objects.filter(
@@ -65,9 +106,34 @@ def record(owner, mode, snapshot):
         },
     )
 
+    if snapshot["status"] in {"completed", "failed", "cancelled", "interrupted"}:
+        reservation = (
+            Reservation.objects.filter(
+                run__user_id=int(owner[5:]), run__mode=mode, run__key=snapshot["job_id"]
+            )
+            .values_list("pk", flat=True)
+            .first()
+        )
+        if reservation is not None:
+            ledger.settle(reservation)
+
+
+@database_call
+def billing_tick():
+    try:
+        provider.reconcile_events()
+    except (DatabaseError, BillingError):
+        logging.getLogger(__name__).warning(
+            "Billing event reconciliation will retry on the next tick"
+        )
+
 
 @database_call
 def recover():
     Run.objects.filter(status__in=["planning", "awaiting_blender"]).update(
         status="interrupted"
     )
+    for pk in (
+        Reservation.objects.filter(state="open").values_list("pk", flat=True).iterator()
+    ):
+        ledger.settle(pk)

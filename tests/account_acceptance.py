@@ -111,6 +111,55 @@ def check(blender):
                 exercise(port, blender)
 
 
+def installed_device(
+    blender, port, browser, email=None, password=None, *, metered=False
+):
+    # Fresh Blender profile, public user code only across the simulated browser boundary.
+    with tempfile.TemporaryDirectory() as tmp:
+        notice = Path(tmp) / "code"
+        proc = subprocess.Popen(
+            [sys.executable, "scripts/check_blender.py", "--blender", blender],
+            env=dict(
+                os.environ,
+                AGAMA_TEST_APPROVAL_FILE=str(notice),
+                AGAMA_TEST_METERED="1" if metered else "0",
+            ),
+        )
+        try:
+            deadline = time.monotonic() + 90
+            while (
+                not notice.exists()
+                and proc.poll() is None
+                and time.monotonic() < deadline
+            ):
+                time.sleep(0.1)
+            assert notice.exists(), (
+                "Installed extension did not request browser approval"
+            )
+            if not metered and os.environ.get("AGAMA_TEST_ACCOUNT_BROWSER"):
+                subprocess.run(
+                    ["node", "web/scripts/check-account.mjs"],
+                    check=True,
+                    timeout=30,
+                    input=json.dumps(
+                        {
+                            "port": port,
+                            "email": email,
+                            "password": password,
+                            "code": notice.read_text(),
+                        }
+                    ),
+                    text=True,
+                )
+            else:
+                approve(browser, notice.read_text())
+            assert proc.wait(timeout=60) == 0
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+
+
 def exercise(port, blender):
     from django.contrib.auth import get_user_model
     from django.core.management import call_command
@@ -207,46 +256,7 @@ def exercise(port, blender):
         ok(b.post(path, data={"csrfmiddlewaretoken": csrf}), 404)
         ok(a.post(path, data={"csrfmiddlewaretoken": a.cookies.get("agama_csrf")}), 302)
         ok(a.get("/v1/jobs/" + key, headers=ta), 401)
-        # Fresh Blender profile, public user code only across the simulated browser boundary.
-        with tempfile.TemporaryDirectory() as tmp:
-            notice = Path(tmp) / "code"
-            proc = subprocess.Popen(
-                [sys.executable, "scripts/check_blender.py", "--blender", blender],
-                env=dict(os.environ, AGAMA_TEST_APPROVAL_FILE=str(notice)),
-            )
-            try:
-                deadline = time.monotonic() + 90
-                while (
-                    not notice.exists()
-                    and proc.poll() is None
-                    and time.monotonic() < deadline
-                ):
-                    time.sleep(0.1)
-                assert notice.exists(), (
-                    "Installed extension did not request browser approval"
-                )
-                if os.environ.get("AGAMA_TEST_ACCOUNT_BROWSER"):
-                    subprocess.run(
-                        ["node", "web/scripts/check-account.mjs"],
-                        check=True,
-                        timeout=30,
-                        input=json.dumps(
-                            {
-                                "port": port,
-                                "email": alice.email,
-                                "password": password,
-                                "code": notice.read_text(),
-                            }
-                        ),
-                        text=True,
-                    )
-                else:
-                    approve(a, notice.read_text())
-                assert proc.wait(timeout=60) == 0
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-                    proc.wait()
+        installed_device(blender, port, a, alice.email, password)
         assert not AccessToken.objects.filter(user=alice).exists()
         ok(form(b, "/account/password/reset/", email="bob@example.invalid"), 302)
         reset = re.search(
