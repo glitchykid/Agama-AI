@@ -10,7 +10,9 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**Phase 06 · pre-alpha, version 0.6.0.** Game Ready turns a selected Agama prop into an editable high/low asset, baked PBR textures, LODs, convex collision and verified FBX, glTF or GLB exports. The validation report records triangle budgets, shape error, UVs, texel density, bake coverage and round-trip measurements. The agent can also enforce a triangle budget during modeling. Unity and Unreal profiles have Blender-side acceptance checks. Native editor verification remains open. [Game Ready workflow and examples](docs/game-ready.md) · [Self-correction](docs/self-correction.md)
+**Phase 07 · pre-alpha, version 0.7.0.** Render Ready can model a static prop through the existing planner, build an independently editable studio scene and render a still or turntable. A local image comparison evaluates one bounded correction to composition, finish and lighting. [Render Ready guide](docs/render-ready.md)
+
+Game Ready turns a selected Agama prop into an editable high/low asset, baked PBR textures, LODs, convex collision and verified FBX, glTF or GLB exports. The validation report records triangle budgets, shape error, UVs, texel density, bake coverage and round-trip measurements. The agent can also enforce a triangle budget during modeling. Unity and Unreal profiles have Blender-side acceptance checks. Native editor verification remains open. [Game Ready workflow and examples](docs/game-ready.md) · [Self-correction](docs/self-correction.md)
 
 ## Build and install
 
@@ -20,24 +22,25 @@ Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. B
 python scripts/check_blender.py --blender blender
 ```
 
-This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.6.0.zip`.
+This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.7.0.zip`.
 
 To build only, create `dist` if needed and run Blender directly.
 
 ```sh
 python -c "from pathlib import Path; Path('dist').mkdir(exist_ok=True)"
 blender --command extension build --source-dir addon/agama_ai --output-dir dist
-blender --command extension validate dist/agama_ai-0.6.0.zip
+blender --command extension validate dist/agama_ai-0.7.0.zip
 ```
 
 1. In Blender, open **Edit → Preferences → Get Extensions**.
-2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.6.0.zip`.
+2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.7.0.zip`.
 3. Ensure **Agama AI** is enabled in **Preferences → Add-ons**. [Blender 4.5 installation guide](https://docs.blender.org/manual/en/4.5/editors/preferences/extensions.html)
 
 ## Choose a planner
 
 | Blender panel mode | Result |
 | --- | --- |
+| **Render Ready** | Present a selected Agama prop or create one from a brief. Choose a look, finish, camera aperture, engine and destination. The package contains the image, editable scene and visual review. |
 | **Game Ready** | Select an Agama part, choose an output directory and export settings, then **Prepare and export**. The offline worker validates the package before publishing it to a new folder. |
 | **Autonomous AI** | Decomposes a free-text request through the configured language model and plans the next tool batch from Blender's measurements. Both token rates are required. |
 | **Dimensional brief** | Exercises the same task loop locally with a deterministic solver for text part lists and resize requests. Use the demo server. |
@@ -62,7 +65,7 @@ In an activated Python virtual environment:
 ```sh
 python -m pip install -r backend/requirements.txt
 python -m unittest discover -s tests -p "test_*.py" -v
-python scripts/check_blender.py --blender blender --planner demo --agent brief --game
+python scripts/check_blender.py --blender blender --planner demo --agent brief --game --render
 python scripts/check_blender.py --blender blender --planner demo --ui
 ```
 

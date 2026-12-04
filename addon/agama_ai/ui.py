@@ -13,7 +13,7 @@ from bpy.app.handlers import persistent
 from . import agent_contract as ac
 from .diagnostics import snapshot, reference_frame, reference_guard
 from . import quality
-from . import game_ui
+from . import game_ui, render_ui
 from .agent_engine import apply_batch, inspect_asset, root_for
 from .contract import PlanError, fields, integer, number, require
 from .execution import execute_plan
@@ -55,6 +55,7 @@ class Pending:
     prompt: str = ""
     outcome: str = "running"
     triangle_budget: int | None = None
+    presentation: tuple | None = None
 
 
 _pending = None
@@ -77,6 +78,7 @@ def stop_pending(cancel=True):
 def discard_on_load(_unused):
     stop_pending()
     game_ui.stop()
+    render_ui.stop()
 
 
 def refresh():
@@ -212,6 +214,8 @@ def agent_step(ctx, session, job, reply):
         session.status = iface("Completed · {parts} parts · {triangles} triangles").format(
             parts=len(rows), triangles=sum(r["triangles"] for r in rows))
         session.detail = root_for(ctx.scene, job.asset).name
+        if job.presentation:
+            render_ui.start(ctx, job.asset, job.presentation)
         return False
     require(reply["status"] == "awaiting_blender" and reply["revision"] == job.revision + 1,
             "Unexpected checkpoint revision")
@@ -284,6 +288,8 @@ def poll_result():
                     raise PlanError("context_changed", "Return to Object Mode and submit a new request")
                 bpy.ops.agama.apply_plan('EXEC_DEFAULT', True)
     except (ValueError, RuntimeError, OSError) as exc:
+        if job.presentation:
+            ctx.window_manager.agama_render.status = str(exc)[:384]
         if job.asset and job.outcome == "running":
             show_quality(session, job, getattr(exc, "code", "execution_failed"))
         session.failed, session.status, session.detail = True, iface("Generation failed"), str(exc)[:160]
@@ -299,6 +305,7 @@ class AGAMA_PG_session(bpy.types.PropertyGroup):
     quality_summary: bpy.props.StringProperty(options={'SKIP_SAVE'})
     mode: bpy.props.EnumProperty(name="Planner", items=[
         ('OFFLINE', "Offline demo", "Fixed decorative dagger, no network"),
+        ('RENDER', "Render Ready", "Create an editable presentation scene and render"),
         ('GAME', "Game Ready", "Prepare and verify a selected Agama prop for export"),
         ('AGENT', "Autonomous AI", "Plan and refine a prop with the server language model"),
         ('BRIEF', "Dimensional brief", "Test the agent loop with a dimensioned part list"),
@@ -364,7 +371,10 @@ class AGAMA_OT_request(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         return (_pending is None and context.window and context.mode == 'OBJECT' and context.scene.is_editable
-                and context.window_manager.agama_session.mode in ('LIVE','DEMO','BRIEF','AGENT') and not game_ui.active)
+                and not game_ui.active and not render_ui.active
+                and (context.window_manager.agama_session.mode in ('LIVE','DEMO','BRIEF','AGENT')
+                     or (context.window_manager.agama_session.mode == 'RENDER'
+                         and context.window_manager.agama_render.source in ('BRIEF', 'AGENT'))))
 
     def execute(self, context):
         global _pending
@@ -380,23 +390,25 @@ class AGAMA_OT_request(bpy.types.Operator):
             if not (32 <= len(session.token) <= 128 and session.token.isascii() and session.token.isalnum()):
                 raise ValueError("Enter the development server pairing token")
             key = uuid4().hex
-            mode = {"LIVE": "live", "DEMO": "demo", "AGENT": "agent", "BRIEF": "brief"}[session.mode]
+            presenting = session.mode == "RENDER"
+            mode = (context.window_manager.agama_render.source if presenting else session.mode).lower()
+            editing = session.refine and not presenting
             asset, rows, stamp = None, None, ""
-            review = mode in ("agent", "brief") and session.visual
+            review = mode in ("agent", "brief") and session.visual and not presenting
             reference = None
             guard = None
             if mode in ("agent", "brief"):
                 asset = key
-                if session.refine:
+                if editing:
                     obj = context.active_object
                     asset = obj.get("agama_job") if obj is not None else None
                     require(isinstance(asset, str) and root_for(context.scene, asset) is not None
                             and obj in root_for(context.scene, asset).all_objects[:], "Select an Agama asset part")
                 rows, stamp = inspect_asset(context, asset)
-                require(bool(rows) == session.refine, "Unexpected asset scope")
+                require(bool(rows) == editing, "Unexpected asset scope")
                 request = {"job_id": key, "mode": mode, "prompt": session.prompt,
-                           "editing": session.refine, "observation": rows, "quality":True}
-                if session.game_limit:
+                           "editing": editing, "observation": rows, "quality":True}
+                if session.game_limit and not presenting:
                     request["triangle_budget"] = context.window_manager.agama_game.budget
                 if review:
                     request["review_requested"] = True
@@ -490,8 +502,11 @@ class AGAMA_PT_modeling(bpy.types.Panel):
         layout = self.layout
         session = context.window_manager.agama_session
         controls = layout.column()
-        controls.enabled = _pending is None and game_ui.active is None
+        controls.enabled = _pending is None and game_ui.active is None and render_ui.active is None
         controls.prop(session, "mode")
+        if session.mode == 'RENDER':
+            render_ui.draw(layout,context)
+            return
         if session.mode == 'GAME':
             game_ui.draw(layout,context)
             return
@@ -547,7 +562,7 @@ class AGAMA_PT_modeling(bpy.types.Panel):
                     box.label(text=line, translate=False)
 
 
-CLASSES = (game_ui.AGAMA_PG_game,game_ui.AGAMA_OT_game,game_ui.AGAMA_OT_cancel_game,game_ui.AGAMA_OT_copy_game,
+CLASSES = (*render_ui.CLASSES, game_ui.AGAMA_PG_game,game_ui.AGAMA_OT_game,game_ui.AGAMA_OT_cancel_game,game_ui.AGAMA_OT_copy_game,
            AGAMA_PG_session, AGAMA_OT_generate, AGAMA_OT_request, AGAMA_OT_cancel,
            AGAMA_OT_apply, AGAMA_OT_copy_quality, AGAMA_PT_modeling)
 
@@ -557,14 +572,19 @@ def register():
         bpy.utils.register_class(cls)
     bpy.types.WindowManager.agama_session = bpy.props.PointerProperty(type=AGAMA_PG_session)
     bpy.types.WindowManager.agama_game = bpy.props.PointerProperty(type=game_ui.AGAMA_PG_game)
+    bpy.types.WindowManager.agama_render = bpy.props.PointerProperty(type=render_ui.AGAMA_PG_render)
     bpy.app.handlers.load_pre.append(discard_on_load)
 
 
 def unregister():
     stop_pending()
     game_ui.stop()
+    render_ui.stop()
     if bpy.app.timers.is_registered(game_ui.poll):
         bpy.app.timers.unregister(game_ui.poll)
+    if bpy.app.timers.is_registered(render_ui.poll):
+        bpy.app.timers.unregister(render_ui.poll)
+    del bpy.types.WindowManager.agama_render
     del bpy.types.WindowManager.agama_game
     if bpy.app.timers.is_registered(poll_result):
         bpy.app.timers.unregister(poll_result)

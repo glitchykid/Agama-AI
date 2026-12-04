@@ -29,4 +29,4 @@ jobs:
           echo "23432b064977908beb1ab4b7f32f024e7331105c875c187dce002aff84b10c11  $file" | sha256sum --check
           tar -xf "$file"
       - name: Build, install and run Blender integration checks
-        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --planner demo --agent brief --game --blender "$RUNNER_TEMP/blender-4.5.16-linux-x64/blender"'
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --planner demo --agent brief --game --render --blender "$RUNNER_TEMP/blender-4.5.16-linux-x64/blender"'

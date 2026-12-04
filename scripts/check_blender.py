@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "addon" / "agama_ai"
 
 
-def check(blender, ui=False, planner=None, agent=None, vision=False, game=False):
+def check(blender, ui=False, planner=None, agent=None, vision=False, game=False, render=False, eevee=False):
     executable = shutil.which(blender)
     if not executable:
         raise SystemExit(f"Cannot find Blender executable: {blender}")
@@ -36,9 +36,9 @@ def check(blender, ui=False, planner=None, agent=None, vision=False, game=False)
         scratch.mkdir()
         env.update({key: str(scratch) for key in ("TMP", "TEMP", "TMPDIR")})
 
-        def run(*args, online=False, timeout=120):
+        def run(*args, online=False, timeout=120, overrides=None):
             subprocess.run([executable, "--background", "--online-mode" if online else "--offline-mode",
-                            *map(str, args)], check=True, env=env, cwd=temp, timeout=timeout)
+                            *map(str, args)], check=True, env=env | (overrides or {}), cwd=temp, timeout=timeout)
 
         archive = temp / filename
         # Some Blender builds fall back to the real user profile if a path is missing.
@@ -55,6 +55,19 @@ def check(blender, ui=False, planner=None, agent=None, vision=False, game=False)
                 raise RuntimeError("Unexpected ZIP contents or CRC failure")
         run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
         run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_smoke.py")
+        if render:
+            with planning_server("demo") as render_pairing:
+                if eevee:
+                    render_pairing["AGAMA_TEST_EEVEE"] = "1"
+                run("--python-exit-code", "1", "--python", ROOT / "tests/blender_render.py",
+                    online=True, timeout=540, overrides=render_pairing)
+            for directory in (temp / "render acceptance").iterdir():
+                report = json.loads((directory / "RenderReport.json").read_bytes())
+                if report["options"]["frames"] == 1:
+                    for artifact in ("Presentation.png", "Presentation.blend", "RenderReport.json"):
+                        shutil.copyfile(directory / artifact, ROOT / "dist" / artifact)
+                else:
+                    shutil.make_archive(str(ROOT / "dist/turntable-example"), "zip", directory)
         if game:
             run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_game.py", timeout=420)
             reports = {}
@@ -103,6 +116,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blender", default="blender", help="Blender executable name or path")
     parser.add_argument("--ui", action="store_true", help="Also open a temporary window and verify Undo")
+    parser.add_argument("--render", action="store_true", help="Create a prop and render a still and turntable")
+    parser.add_argument("--eevee", action="store_true", help="Exercise EEVEE for the turntable in --render")
     parser.add_argument("--game", action="store_true", help="Prepare static assets, bake textures and reimport every game format")
     parser.add_argument("--planner", choices=("demo", "live"),
                         help="Test the backend over HTTP. Live sends three potentially billable prompts")
@@ -112,4 +127,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.vision and args.agent != "live":
         parser.error("--vision requires --agent live")
-    check(args.blender, args.ui, args.planner, args.agent, args.vision, args.game)
+    if args.eevee and not args.render:
+        parser.error("--eevee requires --render")
+    check(args.blender, args.ui, args.planner, args.agent, args.vision, args.game, args.render, args.eevee)

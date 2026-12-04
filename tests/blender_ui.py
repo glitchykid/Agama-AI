@@ -102,6 +102,11 @@ def steps():
     area.tag_redraw()
     yield
     assert region.active_panel_category == "Agama AI" and ctx.window_manager.agama_game.budget > 0
+    session.mode = "RENDER"
+    area.tag_redraw()
+    yield
+    assert region.active_panel_category == "Agama AI" and ctx.window_manager.agama_render.width > 0
+    assert bpy.ops.agama.present.poll()
     Path("ui-passed").touch()
     print("BLENDER UI PASSED", bpy.app.version_string, flush=True)
 

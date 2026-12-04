@@ -1,12 +1,8 @@
 """Offline Game Ready mode. Only numeric asset data reaches the isolated Blender worker."""
 
-from dataclasses import dataclass
 import hashlib
 import json
-import math
-import os
 from pathlib import Path
-import subprocess
 import tempfile
 import time
 from uuid import uuid4
@@ -14,106 +10,10 @@ from uuid import uuid4
 import bpy
 from bpy.app.translations import pgettext_iface as iface
 
-from .agent_engine import inspect_asset, owned, root_for
+from .agent_engine import root_for
+from .asset_snapshot import snapshot
 from .contract import require
-from .diagnostics import surface
-
-
-def snapshot(context, asset):
-    inspect_asset(context, asset)
-    scene = context.scene
-    parts = owned(scene, root_for(scene, asset))
-    require(parts, "Select a part of an Agama asset")
-    unit = scene.unit_settings.scale_length if scene.unit_settings.system != "NONE" else 1
-    result = []
-    graph = context.evaluated_depsgraph_get()
-    for key, obj in sorted(parts.items()):
-        ev = obj.evaluated_get(graph)
-        mesh = ev.to_mesh()
-        try:
-            world = ev.matrix_world
-            det = world.to_3x3().determinant()
-            require(abs(det) > 1e-12, "Cannot prepare a singular transform")
-            normal_matrix = world.to_3x3().inverted().transposed()
-            coords = [tuple((world @ v.co) * unit) for v in mesh.vertices]
-            require(
-                all(math.isfinite(c) and abs(c) <= 10000 for p in coords for c in p),
-                "Invalid world coordinates",
-            )
-            pbr = []
-            for m in list(mesh.materials) or [None]:
-                if m and m.use_nodes:
-                    out = next(
-                        (n for n in m.node_tree.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output),
-                        None,
-                    )
-                    link = out.inputs["Surface"].links if out else []
-                    shader = link[0].from_node if link else None
-                    require(
-                        shader
-                        and shader.type == "BSDF_PRINCIPLED"
-                        and not any(s.is_linked for s in shader.inputs),
-                        "Game baking supports constant Principled materials. Textured or layered inputs require authoring.",
-                    )
-                    require(
-                        shader.inputs["Alpha"].default_value == 1
-                        and shader.inputs["Transmission Weight"].default_value == 0
-                        and shader.inputs["Coat Weight"].default_value == 0
-                        and (
-                            shader.inputs["Emission Strength"].default_value == 0
-                            or not any(shader.inputs["Emission Color"].default_value[:3])
-                        ),
-                        "Use opaque, non-emissive base materials",
-                    )
-                values = surface(m)
-                require(all(math.isfinite(c) and 0 <= c <= 1 for c in values), "Invalid source material")
-                pbr.append(values)
-            vertices, normals, slots = [], [], []
-            for face in mesh.polygons:
-                corners = list(face.loop_indices)
-                if det < 0:
-                    corners.reverse()
-                vertices.append([mesh.loops[i].vertex_index for i in corners])
-                normals.extend(
-                    tuple((normal_matrix @ mesh.corner_normals[i].vector).normalized()) for i in corners
-                )
-                slots.append(face.material_index)
-            result.append(
-                {
-                    "id": key,
-                    "metres_per_unit": unit,
-                    "source_matrix_world": [list(row) for row in world],
-                    "vertices": coords,
-                    "faces": vertices,
-                    "normals": normals,
-                    "materials": pbr,
-                    "slots": slots,
-                }
-            )
-            if mesh.uv_layers.active:
-                uv = mesh.uv_layers.active.data
-                result[-1]["source_uv"] = [
-                    tuple(uv[i].uv)
-                    for p in mesh.polygons
-                    for i in (reversed(p.loop_indices) if det < 0 else p.loop_indices)
-                ]
-                tag = mesh.attributes.get("agama_uv_stack")
-                if tag and tag.domain == "FACE" and tag.data_type == "INT":
-                    result[-1]["stacks"] = [x.value for x in tag.data]
-        finally:
-            ev.to_mesh_clear()
-    return json.dumps(result, allow_nan=False, separators=(",", ":")).encode()
-
-
-@dataclass
-class Task:
-    process: subprocess.Popen
-    temp: tempfile.TemporaryDirectory
-    dest: Path
-    asset: str
-    digest: bytes
-    scene_id: int
-    started: float
+from .offline_worker import launch, Task
 
 
 active = None
@@ -123,12 +23,7 @@ def stop():
     global active
     job, active = active, None
     if job:
-        try:
-            if job.process.poll() is None:
-                job.process.kill()
-                job.process.wait(timeout=5)
-        finally:
-            job.temp.cleanup()
+        job.close()
 
 
 def poll():
@@ -276,56 +171,7 @@ class AGAMA_OT_game(bpy.types.Operator):
             (work / "input.json").write_bytes(
                 b'{"parts":' + raw + b',"options":' + json.dumps(options).encode() + b"}"
             )
-            env = {
-                k: v
-                for k, v in os.environ.items()
-                if k.upper()
-                in {
-                    "SYSTEMROOT",
-                    "WINDIR",
-                    "PATH",
-                    "LANG",
-                    "LC_ALL",
-                    "TMP",
-                    "TEMP",
-                    "TMPDIR",
-                    "HOME",
-                    "USERPROFILE",
-                    "APPDATA",
-                    "LOCALAPPDATA",
-                    "LD_LIBRARY_PATH",
-                    "DYLD_LIBRARY_PATH",
-                }
-            }
-            env["BLENDER_USER_RESOURCES"] = str(work / "profile")
-            (work / "profile").mkdir()
-            for suffix in ("CONFIG", "SCRIPTS", "EXTENSIONS", "DATAFILES"):
-                path = work / "profile" / suffix.lower()
-                path.mkdir()
-                env["BLENDER_USER_" + suffix] = str(path)
-            proc = subprocess.Popen(
-                [
-                    bpy.app.binary_path,
-                    "--background",
-                    "--factory-startup",
-                    "--disable-autoexec",
-                    "--offline-mode",
-                    "--threads",
-                    "2",
-                    "--python-exit-code",
-                    "1",
-                    "--python",
-                    str(Path(__file__).with_name("game_worker.py")),
-                    "--",
-                    str(work),
-                ],
-                cwd=work,
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
+            proc = launch(work, Path(__file__).with_name("game_worker.py"))
             active = Task(
                 proc,
                 temp,

@@ -24,6 +24,10 @@ The quality engine compares each candidate with its retained checkpoint. The reg
 
 Static prop preparation includes editable high/low meshes, measured simplification, limited planar reconstruction, UV packing, PBR projection, LODs, convex collision and reimported FBX/glTF/GLB packages. The acceptance suite verifies both engine profiles in Blender. Native editor import, physics, shader appearance and LOD transitions remain separate acceptance milestones. [Pipeline and reproducible tests](docs/game-ready.md)
 
+## Phase 07 · Render Ready pipeline
+
+Local presentation setup covers editable lighting, cameras, procedural finishes, licensed HDR environments, stills and turntables. The installed extension compares real previews and records measured changes. Artistic evaluation of arbitrary free-text subjects remains open. [Presentation workflow and limits](docs/render-ready.md)
+
 ## Later product milestones
 
 - Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.

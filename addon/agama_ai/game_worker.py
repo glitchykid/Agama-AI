@@ -16,52 +16,11 @@ if __name__ == "__main__":
     __package__ = Path(__file__).resolve().parent.name
 
 from .game_bake import bake, inspect_uv, unwrap
+from .asset_snapshot import source_parts
+from .offline_worker import stage
 from .game_checks import require_atlas
-from .game_mesh import bounds, collider, combine, low_parts, obj_from, select, triangles
+from .game_mesh import bounds, collider, combine, low_parts, select, triangles
 from .inspector import geometry_health
-
-
-def stage(folder, message):
-    tmp = folder / "progress.tmp"
-    tmp.write_text(message, encoding="utf-8")
-    tmp.replace(folder / "progress")
-
-
-def source_parts(packet, pivot):
-    out = []
-    for part in packet:
-        coords = [Vector(v) - pivot for v in part["vertices"]]
-        obj = obj_from("High_" + part["id"], coords, part["faces"])
-        for idx, values in enumerate(part["materials"]):
-            mat = bpy.data.materials.new(f"{obj.name}_{idx}")
-            mat["agama_pbr"] = values
-            mat.diffuse_color = (*values[:3], 1)
-            mat.use_nodes = True
-            p = mat.node_tree.nodes.get("Principled BSDF")
-            p.inputs["Base Color"].default_value = (*values[:3], 1)
-            p.inputs["Metallic"].default_value = values[3]
-            p.inputs["Roughness"].default_value = values[4]
-            obj.data.materials.append(mat)
-        obj.data.polygons.foreach_set("material_index", part["slots"])
-        obj.data.polygons.foreach_set("use_smooth", [True] * len(part["faces"]))
-        obj.data.normals_split_custom_set(part["normals"])
-        if "source_uv" in part:
-            if "stacks" in part:
-                tags = obj.data.attributes.new("agama_uv_stack", "INT", "FACE")
-                tags.data.foreach_set("value", part["stacks"])
-            layer = obj.data.uv_layers.new(name="SourceUV")
-            layer.data.foreach_set("uv", [c for uv in part["source_uv"] for c in uv])
-        health = geometry_health(obj.data)
-        if (
-            not health["finite_coordinates"]
-            or health["degenerate_faces"]
-            or health["loose_vertices"]
-            or health["inconsistent_winding_edges"]
-            or health["non_manifold_edges"] > health["boundary_edges"]
-        ):
-            raise ValueError(f"{obj.name}: repair source topology before preparing the game asset")
-        out.append(obj)
-    return out
 
 
 def export_file(path, objects, profile):

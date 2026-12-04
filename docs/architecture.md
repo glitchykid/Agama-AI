@@ -57,6 +57,10 @@ Game Ready snapshots only the selected owned asset and applies its unit conversi
 
 The report includes job and object IDs, Blender name, type, location, rotation, scale, material slot names and modifier names/types. Base integrity counts boundary and non-manifold edges, inconsistent manifold winding, loose vertices and faces of area at most 1e-12. It also checks coordinates for finiteness. Some assets intentionally have open boundaries. A closed mesh may still self-intersect or have poor visual quality. The caller needs asset-specific criteria for those decisions.
 
+## Render Ready
+
+The panel captures the output destination, quality budget and optional licensed environment when the user starts the job. It passes this intent to the existing bounded modeling task or takes a snapshot of a selected Agama asset immediately. Successful model validation starts a factory-profile Blender worker. Only the evaluated asset, finite settings and explicitly chosen HDRI cross that boundary. Both presentation and game preparation use the same offline worker launcher. The presentation worker owns its camera, shader graphs, animation, files and lights. It evaluates preview pixels locally, retains the better measured setup and renders the full-size output. The main process enforces the deadline and checks the source fingerprint before publishing. No backend schema change or hosted image transmission is required. [Workflow, preset storage and limits](render-ready.md)
+
 ## Licensing boundary
 
 The Game Ready modules are distributed as source inside the GPL extension and use the Blender installation's existing libraries.
