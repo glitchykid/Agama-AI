@@ -27,12 +27,15 @@ jobs:
             curl --fail --location --retry 2 --output "$file" "https://ftp.halifax.rwth-aachen.de/blender/release/Blender4.5/$file"
           fi
           echo "23432b064977908beb1ab4b7f32f024e7331105c875c187dce002aff84b10c11  $file" | sha256sum --check
-          tar -xf "$file"
+          runtime=$(mktemp -d /tmp/agama-runtime-XXXXXXXX)
+          chmod 0755 "$runtime"
+          tar -xf "$file" -C "$runtime"
+          echo "AGAMA_CI_BLENDER=$runtime/blender-4.5.16-linux-x64/blender" >> "$GITHUB_ENV"
       - name: Build, install and run Blender integration checks
-        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --planner demo --agent brief --game --render --blender "$RUNNER_TEMP/blender-4.5.16-linux-x64/blender"'
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --planner demo --agent brief --game --render --blender "$AGAMA_CI_BLENDER"'
       - name: Prepare the isolated skill worker
         run: command -v bwrap || (sudo apt-get update -qq && sudo apt-get install -y bubblewrap)
       - name: Compare memory, evaluate private skill versions and compose a held-out asset
         env:
           AGAMA_LAB_SUDO: "1"
-        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_memory.py --skills --pg-bin "$(pg_config --bindir)" --blender "$RUNNER_TEMP/blender-4.5.16-linux-x64/blender"'
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_memory.py --skills --pg-bin "$(pg_config --bindir)" --blender "$AGAMA_CI_BLENDER"'
