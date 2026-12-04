@@ -98,3 +98,7 @@ The account service hands checkout and portal navigation, signed events and peri
 ## Private beta boundary
 
 PostgreSQL serializes seat reservations and redemption. The account host checks current membership for browser and device access. Consent and diagnostic writes lock the same seat so withdrawal erases earlier samples and blocks later writes. Durable operational job and cost records remain separate. The single worker retries terminal updates and reconciles interrupted work on startup. [Pilot operation, recovery and limits](private-beta.md)
+
+## Organic modeling and rigging
+
+The server validates the organic.loft tool through the standalone v2 contract. Blender creates an editable mesh inside the existing transactional asset scope. The separate local guide describes ordered landmarks, semantic roles, parent segments, sculpt fields, mirrored structures, wing rails and ratio constraints. One construction path produces a dense source, projected cage and armature with normalized weights. Isolating each build preserves existing assets and lets artists compare rest shapes and posed results. [Guide format, topology, limits and benchmarks](organic-modeling.md)

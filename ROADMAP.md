@@ -65,3 +65,7 @@ The 1.0.0-rc.1 qualification process covers reproducible packaging, dependency d
 - Evaluate opt-in retrieval of reviewed strategies against held-out tasks. Organic anatomy, characters, creatures and any model training require separate research and evaluation.
 
 No dates, prices, paid providers or production deployments have been selected.
+
+## Phase 15 / Organic Modeling studies
+
+Four local benchmarks measure contour, canine landmark ratio, humanoid facial relief and wing coverage. The v2 agent can compose lofts and the local authoring mode binds reviewed guides to deforming cages. Broader species coverage, welded branching topology, facial articulation and independent expert review are open. [Stage gates and measured evidence](docs/organic-modeling.md)

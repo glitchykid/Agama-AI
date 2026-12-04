@@ -1,5 +1,11 @@
 # Agama AI changelog
 
+## 1.1.0-rc.1 / internal organic modeling study / 2026-12-04
+
+- Introduces a validated agent loft tool and local editable guides for organic assemblies, shaped muscles, faces and wing membranes.
+- Adds radial retopology, joint weights, an editable armature and current-pose checks.
+- Includes four installed-extension benchmarks with measured baselines and an independently reopenable example scene. [Evidence and limitations](docs/organic-modeling.md)
+
 ## 1.0.0-rc.1 · internal commercial release candidate · 2026-12-04
 
 The candidate targets editable static props in Blender 4.5 LTS. It uses the v1 modeling contract and v2 agent contract from the private beta. The ZIP is for controlled evaluation; public distribution and subscription sales await the launch decision.

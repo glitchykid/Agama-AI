@@ -13,7 +13,7 @@ from bpy.app.handlers import persistent
 from . import agent_contract as ac
 from .diagnostics import snapshot, reference_frame, reference_guard
 from . import quality
-from . import account_ui, game_ui, render_ui
+from . import account_ui, game_ui, organic_ui, render_ui
 from .agent_engine import apply_batch, inspect_asset, root_for
 from .contract import PlanError, fields, integer, number, require
 from .execution import execute_plan
@@ -331,6 +331,7 @@ class AGAMA_PG_session(bpy.types.PropertyGroup):
     quality_summary: bpy.props.StringProperty(options={'SKIP_SAVE'})
     mode: bpy.props.EnumProperty(name="Planner", items=[
         ('OFFLINE', "Offline demo", "Fixed decorative dagger, no network"),
+        ('ORGANIC', "Organic Modeling", "Build local rigged organic studies"),
         ('RENDER', "Render Ready", "Create an editable presentation scene and render"),
         ('GAME', "Game Ready", "Prepare and verify a selected Agama prop for export"),
         ('AGENT', "Autonomous AI", "Plan and refine a prop with the server language model"),
@@ -587,6 +588,9 @@ class AGAMA_PT_modeling(bpy.types.Panel):
         controls = layout.column()
         controls.enabled = _pending is None and game_ui.active is None and render_ui.active is None
         controls.prop(session, "mode")
+        if session.mode == 'ORGANIC':
+            organic_ui.draw(controls, context)
+            return
         if session.mode == 'RENDER':
             render_ui.draw(layout,context)
             return
@@ -660,6 +664,7 @@ class AGAMA_PT_modeling(bpy.types.Panel):
 CLASSES = (
     account_ui.AGAMA_OT_connect,
     account_ui.AGAMA_OT_disconnect,
+    *organic_ui.CLASSES,
     *render_ui.CLASSES,
     game_ui.AGAMA_PG_game,
     game_ui.AGAMA_OT_game,
@@ -681,6 +686,7 @@ def register():
         bpy.utils.register_class(cls)
     bpy.types.WindowManager.agama_session = bpy.props.PointerProperty(type=AGAMA_PG_session)
     bpy.types.WindowManager.agama_game = bpy.props.PointerProperty(type=game_ui.AGAMA_PG_game)
+    bpy.types.WindowManager.agama_organic = bpy.props.PointerProperty(type=organic_ui.AGAMA_PG_organic)
     bpy.types.WindowManager.agama_render = bpy.props.PointerProperty(type=render_ui.AGAMA_PG_render)
     bpy.app.handlers.load_pre.append(discard_on_load)
 
@@ -694,6 +700,7 @@ def unregister():
         bpy.app.timers.unregister(game_ui.poll)
     if bpy.app.timers.is_registered(render_ui.poll):
         bpy.app.timers.unregister(render_ui.poll)
+    del bpy.types.WindowManager.agama_organic
     del bpy.types.WindowManager.agama_render
     del bpy.types.WindowManager.agama_game
     if bpy.app.timers.is_registered(poll_result):

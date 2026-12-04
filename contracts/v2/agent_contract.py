@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Agent decisions and compact observations. Vendored with the Blender extension."""
 
+import math
+
 if __package__ == "contracts.v2":
     from contracts.v1 import contract as wire
 else:
@@ -14,6 +16,33 @@ MAX_SECONDS = 180
 MAX_MESSAGE = 32 * 1024
 STAGES = ("blockout", "detail", "repair", "finish")
 positive_vec = wire.array(wire.number(0.001, 100), 3, 3)
+
+
+def organic_nodes(rows):
+    def node(row):
+        wire.array(wire.number(-10, 10), 5, 5)(row)
+        for radius in row[3:]:
+            wire.number(0.005, 2)(radius)
+
+    wire.array(node, 2, 8)(rows)
+    axes = []
+    for start, end in zip(rows, rows[1:]):
+        axis = [b - a for a, b in zip(start[:3], end[:3])]
+        length = math.hypot(*axis)
+        wire.require(length >= 0.01, "Organic landmarks are too close")
+        axes.append([v / length for v in axis])
+    for a, b in zip(axes, axes[1:]):
+        wire.require(sum(x * y for x, y in zip(a, b)) > -0.92, "Reversing organic path")
+
+
+def organic_stroke(row):
+    wire.array(wire.number(-1, 1), 4, 4)(row)
+    wire.unit(row[0])
+    wire.unit(row[1])
+    wire.number(0.035, 0.5)(row[2])
+    wire.number(-0.7, 0.8)(row[3])
+
+
 TOOLS = {
     k: v
     for k, v in wire.TOOLS.items()
@@ -31,6 +60,12 @@ TOOLS = {
 }
 TOOLS.update(
     {
+        "organic.loft": {
+            "id": wire.identifier,
+            "nodes": organic_nodes,
+            "profile": wire.choice("round", "keel", "lens"),
+            "strokes": wire.array(organic_stroke, 0, 8),
+        },
         "curve.create": {
             "id": wire.identifier,
             "points": wire.array(wire.point, 2, 48),

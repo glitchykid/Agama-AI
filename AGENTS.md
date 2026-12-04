@@ -94,3 +94,7 @@ Canonical repository: `https://github.com/glitchykid/Agama-AI.git` (`origin`). D
 ## Release candidates
 
 Use the exact reviewed source inventory and checksum for distributable RC bytes. Rehearse update and downgrade with the last beta in the local Git history. The release receipt describes an internal build; CI does not publish it. Changes to the candidate process should follow the build and restore checks in [release operations](docs/release-operations.md).
+
+## Organic modeling checks
+
+Run the installed extension suite with --organic for changes to organic guides, sculpts, projection or rigging. Keep the v2 loft validator identical on the server and extension. Preserve the independent stage baselines, per-source provenance and the distinction between measured technical improvements and expert artistic assessment.

@@ -29,6 +29,7 @@ def check(
     memory=False,
     skills=False,
     upgrade=False,
+    organic=False,
 ):
     executable = shutil.which(blender)
     if not executable:
@@ -69,6 +70,10 @@ def check(
         run("-c", "extension", "validate", archive)
         run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
         run("--python-exit-code", "1", "--python", ROOT / "tests/blender_smoke.py")
+        if organic:
+            run("--python-exit-code", "1", "--python", ROOT / "tests/blender_organic.py")
+            for name in ("organic-benchmark.json", "organic-glider.blend", "organic-studies.png"):
+                shutil.copyfile(temp / name, ROOT / "dist" / name)
         if upgrade:
             # Use the immutable last beta from the local Git object store.
             old_source = temp / "old-source"
@@ -186,6 +191,7 @@ if __name__ == "__main__":
     parser.add_argument("--agent", choices=("brief", "live"),
                         help="Exercise iterative creation and refinement. Live submits four potentially billable tasks")
     parser.add_argument("--vision", action="store_true", help="Include a synthetic PNG in the first live agent task")
+    parser.add_argument("--organic", action="store_true", help="Measure anatomy, contour, topology and posed cages")
     parser.add_argument("--upgrade", action="store_true", help="Upgrade the previous beta, roll back, and reopen candidate-created work")
     args = parser.parse_args()
     if args.vision and args.agent != "live":
@@ -204,4 +210,5 @@ if __name__ == "__main__":
         args.memory,
         args.skills,
         args.upgrade,
+        args.organic,
     )

@@ -14,6 +14,7 @@ from .contract import PlanError, require
 from .modeling import HANDLERS, Job
 from .inspector import geometry_health
 from .mesh_quality import check_contacts, clean_mesh, fit_mirror
+from .organic_surface import loft_command
 from . import quality
 
 MEMORY_BYTES = 64 * 1024 * 1024
@@ -334,6 +335,7 @@ def measure(job, object):
 ENGINE = {k: v for k, v in HANDLERS.items() if k in ac.TOOLS}
 ENGINE.update(
     {
+        "organic.loft": loft_command,
         "curve.create": curve_create,
         "curve.set_point": set_point,
         "mesh.offset_vertex": offset_vertex,

@@ -10,7 +10,9 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**1.0.0-rc.1 · internal release candidate.** The reviewed extension can be installed, upgraded and rolled back in a supervised Blender environment. Public sales remain on hold. [Release changes](CHANGELOG.md) · [Audit and launch blockers](docs/release-audit.md) · [Operator runbook](docs/release-operations.md)
+**Phase 15 / 1.1.0-rc.1 organic modeling study.** Build, pose and inspect editable organic models in Blender. Four independent tests measure form, proportions, facial relief and wing coverage. [Organic Modeling workflow, benchmarks and provenance](docs/organic-modeling.md)
+
+**Phase 14 / 1.0.0-rc.1 · internal release candidate.** The reviewed extension can be installed, upgraded and rolled back in a supervised Blender environment. Public sales remain on hold. [Release changes](CHANGELOG.md) · [Audit and launch blockers](docs/release-audit.md) · [Operator runbook](docs/release-operations.md)
 
 **Phase 13 · private beta preparation.** The invitation-only account host, consent controls, private feedback, backup drill and modeling benchmarks are available for supervised evaluation. Real participant results and public launch approval are pending. [Private beta setup and release gates](docs/private-beta.md)
 
@@ -36,7 +38,7 @@ Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. B
 python scripts/check_blender.py --blender blender
 ```
 
-This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-1.0.0-rc.1.zip`.
+This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-1.1.0-rc.1.zip`.
 
 The verified installer is accompanied by a SHA-256 checksum. From a clean committed checkout, generate its local source receipt:
 
@@ -45,13 +47,14 @@ python scripts/release_receipt.py
 ```
 
 1. In Blender, open **Edit → Preferences → Get Extensions**.
-2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-1.0.0-rc.1.zip`.
+2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-1.1.0-rc.1.zip`.
 3. Ensure **Agama AI** is enabled in **Preferences → Add-ons**. [Blender 4.5 installation guide](https://docs.blender.org/manual/en/4.5/editors/preferences/extensions.html)
 
 ## Choose a planner
 
 | Blender panel mode | Result |
 | --- | --- |
+| **Organic Modeling** | Edit a local anatomical guide, build a sculpt with a projected cage and skeleton, then check the posed surface. |
 | **Render Ready** | Present a selected Agama prop or create one from a brief. Choose a look, finish, camera aperture, engine and destination. The package contains the image, editable scene and visual review. |
 | **Game Ready** | Select an Agama part, choose an output directory and export settings, then **Prepare and export**. The offline worker validates the package before publishing it to a new folder. |
 | **Autonomous AI** | Decomposes a free-text request through the configured language model and plans the next tool batch from Blender's measurements. Both token rates are required. |
