@@ -96,6 +96,8 @@ def units(obj):
         elif mod.type in ("SOLIDIFY", "MIRROR"):
             require(mod.type != "MIRROR" or not mod.mirror_object, "External mirror reference")
             factor = 8
+        elif mod.type == "DECIMATE":
+            require(mod.decimate_type == "COLLAPSE", "Unsupported decimation method")
         else:
             raise PlanError("resource_limit", "Unsupported modifier")
     return (len(data.vertices) + len(data.edges) + n * (len(data.attributes) + factor)) * 256
@@ -307,6 +309,12 @@ def solidify(job, object, thickness):
     job.objects[object].modifiers.new("Solidify", "SOLIDIFY").thickness = thickness
 
 
+def decimate(job, object, ratio):
+    modifier = job.objects[object].modifiers.new("Triangle budget", "DECIMATE")
+    modifier.ratio = ratio
+    modifier.use_collapse_triangulate = True
+
+
 def tint(job, object, color):
     job.previous_finishes.update(
         m for m in job.objects[object].data.materials if m and m.get("agama_job") == job.id
@@ -333,12 +341,13 @@ ENGINE.update(
         "object.measure": measure,
         "mesh.fit_mirror": fit_mirror,
         "modifier.solidify": solidify,
+        "modifier.decimate": decimate,
         "material.tint": tint,
     }
 )
 
 
-def apply_batch(context, asset, task, revision, decision, expected_stamp, *, targets=None, audit=None, visual=None):
+def apply_batch(context, asset, task, revision, decision, expected_stamp, *, targets=None, audit=None, visual=None, triangle_budget=None):
     root = root_for(context.scene, asset)
     rows, stamp = inspect_asset(context, asset)
     digest = hashlib.sha256(json.dumps(decision, sort_keys=True).encode()).hexdigest()
@@ -359,7 +368,7 @@ def apply_batch(context, asset, task, revision, decision, expected_stamp, *, tar
                 "Mirror fit requires a declared reference partner",
             )
     before_ids = {row["id"] for row in rows}
-    baseline = quality.assess(goals, rows)
+    baseline = quality.assess(goals, rows, triangle_budget)
     visual_before = visual(context, asset) if visual and rows else {}
     if audit is not None:
         audit.update(before=baseline, visual_before=visual_before)
@@ -385,7 +394,7 @@ def apply_batch(context, asset, task, revision, decision, expected_stamp, *, tar
             context.scene.collection.children.link(job.root)
         context.view_layer.update()
         rows, stamp = inspect_asset(context, asset)
-        candidate = quality.assess(goals, rows)
+        candidate = quality.assess(goals, rows, triangle_budget)
         visual_after = visual(context, asset) if visual else {}
         rejection = quality.compare(
             baseline, candidate, before_ids, decision["stage"], visual_before, visual_after

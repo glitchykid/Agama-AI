@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "agama_ai"
-version = "0.5.0"
+version = "0.6.0"
 name = "Agama AI"
 tagline = "Plan editable props with a local AI backend and Blender tools"
 maintainer = "Agama AI"
@@ -11,11 +11,12 @@ license = ["SPDX:GPL-3.0-or-later"]
 
 [permissions]
 network = "Send requests and approved diagnostic images to the local server"
-files = "Read the reference PNG selected for visual review"
+files = "Read chosen references and export validated game assets"
 
 [build]
 paths = [
   "__init__.py", "contract.py", "agent_contract.py", "agent_engine.py", "provider.py", "execution.py",
   "modeling.py", "inspector.py", "ui.py", "remote.py", "transport.py", "diagnostics.py", "raster.py",
-  "quality.py", "mesh_quality.py", "LICENSE",
+  "quality.py", "mesh_quality.py", "game_ui.py", "game_worker.py", "game_checks.py",
+  "game_mesh.py", "game_bake.py", "LICENSE",
 ]

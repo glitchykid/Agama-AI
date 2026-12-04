@@ -20,6 +20,10 @@ Opt-in multi-view diagnostic images, PNG references, silhouette checks and a str
 
 The quality engine compares each candidate with its retained checkpoint. The regression suite checks local repairs on damaged editable assets, rollback on geometric and visual regressions, and bounded termination. Credentialed evaluation of the semantic reviewer and autonomous repairs on held-out free-text requests remains open. [Repair scenarios and limits](docs/self-correction.md)
 
+## Phase 06 · Game Ready pipeline
+
+Static prop preparation includes editable high/low meshes, measured simplification, limited planar reconstruction, UV packing, PBR projection, LODs, convex collision and reimported FBX/glTF/GLB packages. The acceptance suite verifies both engine profiles in Blender. Native editor import, physics, shader appearance and LOD transitions remain separate acceptance milestones. [Pipeline and reproducible tests](docs/game-ready.md)
+
 ## Later product milestones
 
 - Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.

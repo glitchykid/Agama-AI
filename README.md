@@ -10,7 +10,7 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**Phase 05 · pre-alpha, version 0.5.0.** The iterative agent measures defects, proposes local repairs and compares each candidate with its last checkpoint. Blender restores regressions before acknowledging a step. Reproducible damaged assets exercise topology repair, intersecting and missing components, symmetry and a conflicting reference. The panel exposes the retained quality report. Free-text semantic review and live multimodal assessment require a configured provider and remain unverified. [Self-correction guide](docs/self-correction.md) · [Visual review setup](docs/visual-review.md)
+**Phase 06 · pre-alpha, version 0.6.0.** Game Ready turns a selected Agama prop into an editable high/low asset, baked PBR textures, LODs, convex collision and verified FBX, glTF or GLB exports. The validation report records triangle budgets, shape error, UVs, texel density, bake coverage and round-trip measurements. The agent can also enforce a triangle budget during modeling. Unity and Unreal profiles have Blender-side acceptance checks. Native editor verification remains open. [Game Ready workflow and examples](docs/game-ready.md) · [Self-correction](docs/self-correction.md)
 
 ## Build and install
 
@@ -20,24 +20,25 @@ Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. B
 python scripts/check_blender.py --blender blender
 ```
 
-This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.5.0.zip`.
+This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.6.0.zip`.
 
 To build only, create `dist` if needed and run Blender directly.
 
 ```sh
 python -c "from pathlib import Path; Path('dist').mkdir(exist_ok=True)"
 blender --command extension build --source-dir addon/agama_ai --output-dir dist
-blender --command extension validate dist/agama_ai-0.5.0.zip
+blender --command extension validate dist/agama_ai-0.6.0.zip
 ```
 
 1. In Blender, open **Edit → Preferences → Get Extensions**.
-2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.5.0.zip`.
+2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.6.0.zip`.
 3. Ensure **Agama AI** is enabled in **Preferences → Add-ons**. [Blender 4.5 installation guide](https://docs.blender.org/manual/en/4.5/editors/preferences/extensions.html)
 
 ## Choose a planner
 
 | Blender panel mode | Result |
 | --- | --- |
+| **Game Ready** | Select an Agama part, choose an output directory and export settings, then **Prepare and export**. The offline worker validates the package before publishing it to a new folder. |
 | **Autonomous AI** | Decomposes a free-text request through the configured language model and plans the next tool batch from Blender's measurements. Both token rates are required. |
 | **Dimensional brief** | Exercises the same task loop locally with a deterministic solver for text part lists and resize requests. Use the demo server. |
 | **Server AI** | Plans from the user's text through the configured real model. Select the local port, paste the development pairing token, then **Send and Generate**. Enable Blender online access. |
@@ -61,7 +62,7 @@ In an activated Python virtual environment:
 ```sh
 python -m pip install -r backend/requirements.txt
 python -m unittest discover -s tests -p "test_*.py" -v
-python scripts/check_blender.py --blender blender --planner demo --agent brief
+python scripts/check_blender.py --blender blender --planner demo --agent brief --game
 python scripts/check_blender.py --blender blender --planner demo --ui
 ```
 
@@ -101,7 +102,7 @@ The [architecture notes](docs/architecture.md) describe the path from provider t
 
 - The two original demo modes produce fixed assets. Dimensional brief mode requires explicit dimensions, primitive shapes and placements. Free-text decomposition and artistic quality require evaluation with a real model. The development backend serves one developer on loopback and retains task state in memory.
 - The first contract supports job-owned meshes, one live modifier per object and one assigned material per mesh. Face references follow the current base mesh's ordering.
-- Integrity checks measure technical properties. UV layout, texture maps, self-intersections, global normal orientation, export validation and artistic quality need separate checks.
+- Game Ready checks UV layout, baked maps and exported static mesh files. Mesh self-intersections, global normal orientation, artistic suitability and in-engine rendering or physics require separate review.
 - Demo assets appear at the origin. Live placement follows the validated model plan. Hardware benchmarks and broad platform validation remain open.
 
 ## Licensing and commercial model
@@ -109,6 +110,8 @@ The [architecture notes](docs/architecture.md) describe the path from provider t
 The extension manifest specifies GPL-3.0-or-later and the ZIP includes the extension source and license text. Public distribution is pending owner and licensing review. Future hosted capabilities are intended to be subscription-based. The independent service and website have separate licensing decisions ahead. Pricing and payment terms are open. [Blender licensing FAQ](https://www.blender.org/support/faq/)
 
 ## Русский
+
+В режиме **Game Ready** выберите часть ассета Agama, бюджет треугольников, профиль движка, формат и папку. Кнопка **Prepare and export** создаёт отдельный комплект с редактируемым `.blend`, текстурами и отчётом по каждому повторно импортированному файлу. [Инструкция](docs/game-ready.md)
 
 В Phase 05 режим **Dimensional brief** исправляет дефекты по размерному описанию. Чтобы повторить проверку, сдвиньте одну из созданных деталей, включите **Edit active Agama asset** и повторно отправьте исходное описание. Кнопка **Copy quality report** копирует измерения до и после каждого шага и причину остановки. [Пример с парными подставками](docs/self-correction.md)
 

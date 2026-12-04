@@ -59,6 +59,7 @@ class AgentTask:
     review_stage: str = "first"
     review: dict | None = None
     quality_requested: bool = False
+    triangle_budget: int | None = None
     repairs: int = 0
     followup_usd: float = 0.0
     fit: float | None = None
@@ -115,7 +116,8 @@ class AgentTask:
             "last_commands": self.last_commands,
             "last_error": self.last_error,
             "previous_plan": self.work_plan,
-            "quality_residuals": quality.assess(self.targets, self.observation),
+            "quality_residuals": quality.assess(self.targets, self.observation, self.triangle_budget),
+            "triangle_budget": self.triangle_budget,
             "confirmed_reference_iou": self.fit,
             "request_evidence": self.request_evidence,
             "quality_requested": self.quality_requested,
@@ -231,7 +233,7 @@ async def advance(job, provider, cfg, images=None):
                     if not job.targets:
                         job.targets = action["targets"]
                     correcting = (
-                        quality.assess(job.targets, job.observation)
+                        quality.assess(job.targets, job.observation, job.triangle_budget)
                         or job.request_check == "repairable"
                         or (job.fit is not None and job.fit < quality.MIN_FRONT_IOU)
                     )
@@ -316,6 +318,10 @@ def install(app, cfg, tasks, admit):
             review = data.get("review_requested", False) if type(data) is dict else False
             require(type(review) is bool, "Invalid review consent")
             extra = set()
+            if type(data) is dict and "triangle_budget" in data:
+                extra.add("triangle_budget")
+                integer(4, 24000)(data["triangle_budget"])
+                require(data.get("quality") is True, "Game budget requires quality measurements")
             if type(data) is dict and "quality" in data:
                 extra.add("quality")
                 require(type(data["quality"]) is bool, "Invalid quality negotiation")
@@ -356,6 +362,7 @@ def install(app, cfg, tasks, admit):
                 review_requested=review,
                 review_stage=stage,
                 quality_requested=data.get("quality", False),
+                triangle_budget=data.get("triangle_budget"),
             )
             schedule(job)
         return job.snapshot(key, cfg)
@@ -425,10 +432,12 @@ def install(app, cfg, tasks, admit):
             if job.fit is not None and (not has_fit or (error and data["reference_iou"] != job.fit)):
                 raise HTTPException(409, "visual_checkpoint_changed")
             if not error:
-                baseline = quality.assess(job.targets, job.observation)
-                candidate = quality.assess(job.targets, data["observation"])
+                baseline = quality.assess(job.targets, job.observation, job.triangle_budget)
+                candidate = quality.assess(job.targets, data["observation"], job.triangle_budget)
                 # The first local reference measurement has no server-side baseline yet.
-                stage = "detail" if has_fit and job.fit is None else action["stage"]
+                stage = action["stage"]
+                if stage == "repair" and has_fit and job.fit is None:
+                    stage = "detail"
                 regression = quality.compare(
                     baseline,
                     candidate,

@@ -47,6 +47,10 @@ The extension and service share the pure quality policy in `contracts/v2/quality
 
 The optional v2 task fields `review_requested` and `review_stage` authorize one image-bearing feedback message. The server expects the image bundle only on the agreed successful checkpoint. Unchanged retries reuse the existing acknowledgement. The backend builds the image message and validates findings before exposing `visual_review` to the planner and panel. The diagnostic renderer owns its cameras, depth buffers and lighting entirely outside the Blender scene. [Rendering, data boundaries and budgets](visual-review.md)
 
+## Game Ready preparation
+
+Game Ready snapshots only the selected owned asset and applies its unit conversion, transforms and pivot to editable copies in an offline Blender worker. That worker performs surface reconstruction, budgeted simplification, UV packing, CPU projection baking, export and isolated reimport. The local worker and the server modeling loop reuse the same per-criterion regression policy. The server has no access to export paths. The extension publishes a new package after rechecking the source snapshot. [Geometry, texture, import and failure criteria](game-ready.md)
+
 ## Inspector semantics
 
 `base` counts vertices, edges, polygons and tessellated triangles on the editable mesh. `base_bounds` measures base vertices after applying the object's local transform. Job objects are unparented. `evaluated` repeats the counts after modifiers. `world_bounds` contains the world's axis-aligned minimum, maximum and dimensions from evaluated vertices. Distances use Blender units. Transform rotations in the report use degrees.
@@ -54,6 +58,8 @@ The optional v2 task fields `review_requested` and `review_stage` authorize one 
 The report includes job and object IDs, Blender name, type, location, rotation, scale, material slot names and modifier names/types. Base integrity counts boundary and non-manifold edges, inconsistent manifold winding, loose vertices and faces of area at most 1e-12. It also checks coordinates for finiteness. Some assets intentionally have open boundaries. A closed mesh may still self-intersect or have poor visual quality. The caller needs asset-specific criteria for those decisions.
 
 ## Licensing boundary
+
+The Game Ready modules are distributed as source inside the GPL extension and use the Blender installation's existing libraries.
 
 The extension manifest identifies GPL-3.0-or-later. The ZIP contains its complete Python source and the GNU GPL v3 text in `LICENSE`. Review the extension licensing and source-distribution process with the owner before public distribution. The monorepo has no blanket license. A future hosted service and website require separate licensing decisions. Public marketplace submission, model/provider terms and third-party asset clearance remain future distribution work. [Blender licensing FAQ](https://www.blender.org/support/faq/) · [Blender license](https://www.blender.org/about/license/) · [Extensions terms](https://extensions.blender.org/terms-of-service/)
 

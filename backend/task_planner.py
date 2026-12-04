@@ -62,7 +62,8 @@ def dimensional_decision(state):
         for target in targets:
             target["base_shape"] = shapes[target["id"]]
     missing = [t for t in targets if t["id"] not in rows]
-    faults = assess(targets, state["observation"])
+    limit = state.get("triangle_budget")
+    faults = assess(targets, state["observation"], limit)
     original_ids = {r["id"] for r in state["initial"]}
     commands = []
     if missing:
@@ -104,11 +105,20 @@ def dimensional_decision(state):
                 partner = next(t for t in targets if t["id"] == target["mirror_of"])
                 if not deviations([dict(partner, mirror_of=None)], [rows[partner["id"]]]):
                     commands.append(command("mesh.fit_mirror", object=key, source=partner["id"]))
-            if stage == "detail":
+            elif (
+                "asset/triangle_budget" in faults
+                and not r["modified"]
+                and r["kind"] == "MESH"
+                and r["triangles"] > 12
+            ):
+                ratio = min(0.99, max(0.01, limit / sum(row["triangles"] for row in rows.values())))
+                commands.append(command("modifier.decimate", object=key, ratio=ratio))
+            if stage == "detail" and limit is None:
                 if key not in original_ids and r["kind"] == "MESH" and not r["modified"]:
                     commands.append(command("modifier.bevel", object=key, width=0.015, segments=2))
         if stage == "detail" and not commands:
             # A read-only checkpoint can also trigger the optional Phase 04 review.
+            reason = "Verify final dimensions and the triangle count."
             commands.append(command("object.measure", object=targets[0]["id"]))
     else:
         stage, reason = "finish", "Measured part bounds meet the dimensional brief."

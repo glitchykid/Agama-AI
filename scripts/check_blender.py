@@ -1,6 +1,7 @@
 """Build, validate, install and test the ZIP in an isolated Blender profile."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "addon" / "agama_ai"
 
 
-def check(blender, ui=False, planner=None, agent=None, vision=False):
+def check(blender, ui=False, planner=None, agent=None, vision=False, game=False):
     executable = shutil.which(blender)
     if not executable:
         raise SystemExit(f"Cannot find Blender executable: {blender}")
@@ -54,6 +55,22 @@ def check(blender, ui=False, planner=None, agent=None, vision=False):
                 raise RuntimeError("Unexpected ZIP contents or CRC failure")
         run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
         run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_smoke.py")
+        if game:
+            run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_game.py", timeout=420)
+            reports = {}
+            with zipfile.ZipFile(
+                ROOT / "dist" / "game-ready-example.zip", "w", zipfile.ZIP_DEFLATED
+            ) as output:
+                for folder in (temp / "game acceptance").iterdir():
+                    report = json.loads((folder / "GameReadyReport.json").read_text(encoding="utf-8"))
+                    profile = report["profile"]
+                    reports[profile] = report
+                    for file in folder.rglob("*"):
+                        if file.is_file():
+                            output.write(file, Path(profile) / file.relative_to(folder))
+            (ROOT / "dist/game-ready-example-report.json").write_text(
+                json.dumps(reports, indent=2), encoding="utf-8"
+            )
         if planner:
             run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_planning.py",
                 online=True, timeout=210)
@@ -86,6 +103,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blender", default="blender", help="Blender executable name or path")
     parser.add_argument("--ui", action="store_true", help="Also open a temporary window and verify Undo")
+    parser.add_argument("--game", action="store_true", help="Prepare static assets, bake textures and reimport every game format")
     parser.add_argument("--planner", choices=("demo", "live"),
                         help="Test the backend over HTTP. Live sends three potentially billable prompts")
     parser.add_argument("--agent", choices=("brief", "live"),
@@ -94,4 +112,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.vision and args.agent != "live":
         parser.error("--vision requires --agent live")
-    check(args.blender, args.ui, args.planner, args.agent, args.vision)
+    check(args.blender, args.ui, args.planner, args.agent, args.vision, args.game)

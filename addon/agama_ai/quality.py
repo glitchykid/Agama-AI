@@ -33,9 +33,13 @@ def primitive_profile(points, face_sizes):
     return "cylinder" if regular and all(abs(x * x + y * y - 1) < 0.001 for x, y in rings[0]) else "other"
 
 
-def assess(targets, rows):
+def assess(targets, rows, triangle_budget=None):
     observed = {row["id"]: row for row in rows}
     defects = {}
+    if triangle_budget is not None:
+        excess = sum(r["triangles"] for r in rows) - triangle_budget
+        if excess > 0:
+            defects["asset/triangle_budget"] = excess
 
     def record(key, value):
         if value > 1e-6:
@@ -81,6 +85,8 @@ def compare(before, after, before_ids, stage, visual_before, visual_after):
     worse = []
     for key, value in after.items():
         part, metric = key.split("/")
+        if not before_ids and stage == "blockout" and key == "asset/triangle_budget":
+            continue
         if part not in before_ids and metric.startswith(("size_", "center_", "proportions", "symmetry")):
             continue  # First measurable blockout of a previously missing part.
         if value > before.get(key, 0) + 1e-5:

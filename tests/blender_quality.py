@@ -171,4 +171,22 @@ restored, restored_stamp, error = engine.apply_batch(
 )
 assert error and "base_shape" in error and (restored, restored_stamp) == (rows, stamp)
 assert job.objects["body"].data == original_mesh
+job = fixture([["body",[0,0,0],[1,1,1]]])
+mesh = job.objects["body"].data
+bm = bmesh.new()
+try:
+    bm.from_mesh(mesh)
+    bmesh.ops.subdivide_edges(bm,edges=list(bm.edges),cuts=3,use_grid_fill=True)
+    bm.to_mesh(mesh)
+finally:
+    bm.free()
+mesh.update()
+ctx.view_layer.update()
+ctx.window_manager.agama_game.budget = 32
+session.game_limit = True
+report = run("Resize body to 1x1x1")
+assert report["status"] == "completed" and not report["remaining"],report
+assert report["checkpoints"][0]["before"]["asset/triangle_budget"] > 0
+assert job.objects["body"].modifiers[0].type == "DECIMATE" and job.objects["body"].data == mesh
+assert engine.inspect_asset(ctx,job.id)[0][0]["triangles"] <= 32
 print("INSTALLED SELF-CORRECTION PASSED", bpy.app.version_string, flush=True)

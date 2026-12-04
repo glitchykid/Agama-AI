@@ -97,6 +97,11 @@ def steps():
             assert bpy.ops.ed.redo() == {'FINISHED'}
         yield
         assert len(bpy.data.collections[asset_name].objects[0].modifiers) == 1
+    session = ctx.window_manager.agama_session
+    session.mode = "GAME"
+    area.tag_redraw()
+    yield
+    assert region.active_panel_category == "Agama AI" and ctx.window_manager.agama_game.budget > 0
     Path("ui-passed").touch()
     print("BLENDER UI PASSED", bpy.app.version_string, flush=True)
 

@@ -46,6 +46,7 @@ TOOLS.update(
         "object.measure": {"object": wire.identifier},
         "mesh.fit_mirror": {"object": wire.identifier, "source": wire.identifier},
         "modifier.solidify": {"object": wire.identifier, "thickness": wire.number(0.001, 1)},
+        "modifier.decimate": {"object": wire.identifier, "ratio": wire.number(0.01, 0.99)},
         "material.tint": {"object": wire.identifier, "color": wire.array(wire.unit, 3, 3)},
     }
 )
