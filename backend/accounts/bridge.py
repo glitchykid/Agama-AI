@@ -16,6 +16,8 @@ from django.utils import timezone
 from fastapi import HTTPException
 from oauth2_provider.models import AccessToken
 
+from django.conf import settings
+from . import beta
 from .models import Run
 
 
@@ -38,6 +40,7 @@ def principal(header):
     digest = hashlib.sha256(match[1].encode("ascii")).hexdigest()
     pk = (
         AccessToken.objects.filter(
+            **({"user__betainvite__isnull": False} if settings.PRIVATE_BETA else {}),
             token_checksum=digest,
             expires__gt=timezone.now(),
             application__client_id="agama-blender",
@@ -55,6 +58,8 @@ def principal(header):
 @transaction.atomic
 def _begin(owner, mode, key, cfg, delegate):
     try:
+        if settings.PRIVATE_BETA and not beta.BetaInvite.objects.select_for_update().filter(user_id=int(owner[5:])).exists():
+            raise HTTPException(403, "beta_membership_required")
         run = Run.objects.create(user_id=int(owner[5:]), mode=mode, key=key)
         if cfg.provider == "demo":
             return delegate
@@ -96,9 +101,8 @@ async def begin(owner, mode, key, cfg, delegate):
 @transaction.atomic
 def record(owner, mode, snapshot):
     usage = snapshot["usage"]
-    Run.objects.filter(
-        user_id=int(owner[5:]), mode=mode, key=snapshot["job_id"]
-    ).exclude(status__in=["completed", "failed", "cancelled", "interrupted"]).update(
+    runs = Run.objects.filter(user_id=int(owner[5:]), mode=mode, key=snapshot["job_id"])
+    updated = runs.exclude(status__in=["completed", "failed", "cancelled", "interrupted"]).update(
         status=snapshot["status"],
         **{
             k: usage[k]
@@ -107,6 +111,8 @@ def record(owner, mode, snapshot):
     )
 
     if snapshot["status"] in {"completed", "failed", "cancelled", "interrupted"}:
+        if updated and settings.PRIVATE_BETA:
+            beta.record_sample(int(owner[5:]), runs.get(), snapshot)
         reservation = (
             Reservation.objects.filter(
                 run__user_id=int(owner[5:]), run__mode=mode, run__key=snapshot["job_id"]
@@ -130,9 +136,12 @@ def billing_tick():
 
 @database_call
 def recover():
-    Run.objects.filter(status__in=["planning", "awaiting_blender"]).update(
-        status="interrupted"
-    )
+    active = Run.objects.filter(status__in=["planning", "awaiting_blender"])
+    with transaction.atomic():
+        if settings.PRIVATE_BETA:
+            for run in active.select_for_update().filter(user__betainvite__telemetry=True).iterator():
+                beta.record_sample(run.user_id, run, {"status": "interrupted"})
+        active.update(status="interrupted")
     for pk in (
         Reservation.objects.filter(state="open").values_list("pk", flat=True).iterator()
     ):

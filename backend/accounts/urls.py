@@ -7,7 +7,7 @@ from django.views.decorators.csrf import csrf_exempt
 from oauth2_provider.models import Application, DeviceGrant
 from oauth2_provider import views as oauth
 
-from . import views
+from . import beta_views, views
 
 
 @csrf_exempt
@@ -68,6 +68,8 @@ device_urls = [
     path("revoke_token/", oauth.RevokeTokenView.as_view(), name="revoke-token"),
 ]
 urlpatterns = [
+    path("account/beta/join/", beta_views.join),
+    path("account/beta/", beta_views.participant, name="beta"),
     path("account/billing/", include("backend.billing.urls")),
     path("account/", views.dashboard, name="dashboard"),
     path("account/devices/<int:pk>/revoke/", views.revoke_device),

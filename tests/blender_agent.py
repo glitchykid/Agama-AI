@@ -56,6 +56,7 @@ def dimensions(values, target):
 
 
 assets = []
+benchmark = []
 for case in fixtures:
     if not assets and (not live or os.getenv("AGAMA_TEST_VISION")):
         session.visual = True
@@ -72,7 +73,9 @@ for case in fixtures:
             session.reference_path = reference.filepath_raw
         finally:
             bpy.data.images.remove(reference)
+    started = time.monotonic()
     task, stages, root = generate(case["prompt" if live else "brief"])
+    elapsed_ms = round((time.monotonic() - started) * 1000)
     if live and not assets and os.getenv("AGAMA_TEST_VISION"):
         assert task.reviewed_revision and "Visual review" in session.review_text
     assert "Blockout" in stages[0] and any("Detail" in s for s in stages)
@@ -124,6 +127,11 @@ for case in fixtures:
             assert not session.review_text and not task.reviewed_revision
         assert set(rows) == set(case["parts"]) and any("Repair" in s for s in stages)
         assert all(r["modified"] and r["base_faces"] > 0 for r in rows.values())
+    benchmark.append({"category": case["category"], "parts": len(rows),
+                      "expected_size": case["size"], "observed_size": rows[case["measured_part"]]["size"],
+                      "triangles": sum(r["triangles"] for r in rows.values()),
+                      "elapsed_ms": elapsed_ms,
+                      "stages": stages})
     assets.append(root)
 assert len(set(assets)) == len(fixtures)
 
@@ -228,4 +236,6 @@ if not live:
     else:
         raise AssertionError("Applied stale decision after user edit")
 
+Path("beta-benchmark.json").write_text(json.dumps({"suite": 1, "blender": bpy.app.version_string,
+    "provider": "live" if live else "deterministic-brief", "assets": benchmark}, indent=2))
 print("INSTALLED MULTISTAGE AGENT PASSED", session.mode, bpy.app.version_string, flush=True)

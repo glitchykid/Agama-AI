@@ -1,0 +1,15 @@
+{% extends "allauth/layouts/base.html" %}{% block content %}
+<h1>Private beta</h1><a href="/account/">Workspace</a>
+<h2>Optional diagnostics</h2><form method="post">{% csrf_token %}
+<p>Share job failure categories, repair counts and request-fit verdicts with the operator. Reports contain no prompts, scene data, file paths or crash dumps. Turning this off deletes your diagnostic samples. Account and billing records are managed separately.</p>
+<label><input type="checkbox" name="allow"{% if seat.telemetry %} checked{% endif %}> Share diagnostics while enabled</label>
+<button name="action" value="consent">Save preference</button></form>
+{% if seat.telemetry %}<h2>Report a crash</h2>
+<form method="post">{% csrf_token %}<label>What stopped unexpectedly?
+<select name="kind"><option value="blender_exited">Blender</option>
+<option value="render_worker_exited">Render worker</option>
+<option value="extension_worker_exited">Extension helper</option></select></label>
+<button name="action" value="incident">Send category only</button></form>{% endif %}
+<h2>Feedback</h2><p>Your rating and optional message go to the beta operator. Leave out passwords, client names and confidential project details.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button name="action" value="feedback">Send feedback</button></form>
+<p>Feedback entries submitted: {{ seat.betafeedback_set.count }}</p>{% endblock %}

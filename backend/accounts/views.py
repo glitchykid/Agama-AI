@@ -1,10 +1,11 @@
 from allauth.account.decorators import verified_email_required
 from allauth.usersessions.models import UserSession
+from django.conf import settings
 from django.contrib.auth import get_user_model, logout
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
 from django.db import connection, transaction
-from django.db.models import Count, Sum
+from django.db.models import Avg, Count, Max, Sum
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -31,7 +32,7 @@ def dashboard(request):
         user=request.user, expires__gt=timezone.now()
     ).order_by("-created")
     return render(
-        request, "dashboard.html", {"page": page, "totals": totals, "devices": devices}
+        request, "dashboard.html", {"beta": settings.PRIVATE_BETA, "page": page, "totals": totals, "devices": devices}
     )
 
 
@@ -80,6 +81,8 @@ def service_totals(request):
         request,
         "service.html",
         {
+            "timing": Run.objects.filter(status__in=["completed", "failed", "cancelled"])
+            .aggregate(mean=Avg("elapsed_ms"), maximum=Max("elapsed_ms")),
             "totals": Run.objects.values("status")
             .annotate(count=Count("id"))
             .order_by("status")

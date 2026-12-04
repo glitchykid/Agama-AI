@@ -15,7 +15,7 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def check(pg_bin, blender, skills=False, accounts=False, billing=False):
+def check(pg_bin, blender, skills=False, accounts=False, billing=False, beta=False):
     def pg(tool, *args):
         subprocess.run([str(pg_bin / tool), *map(str, args)], check=True, timeout=60)
 
@@ -74,11 +74,34 @@ def check(pg_bin, blender, skills=False, accounts=False, billing=False):
                 subprocess.run([sys.executable, *args], cwd=ROOT, env=env, check=True, timeout=360)
 
             run("-m", "backend.experience")
-            if accounts or billing:
+            if accounts or billing or beta:
                 env["AGAMA_PROVIDER"] = "demo"
                 env["AGAMA_ACCOUNT_SECRET"] = secrets.token_urlsafe(50)
+                if beta:
+                    env["AGAMA_PRIVATE_BETA"] = "1"
+                    run("-m", "backend.accounts", "migrate", "auth", "--noinput")
+                    run("-m", "backend.accounts", "migrate", "agama_accounts", "0001", "--noinput")
+                    run("-m", "tests.beta_acceptance", "--before-migration")
                 run("-m", "backend.accounts", "migrate", "--noinput")
                 run("-m", "backend.accounts", "setup_devices")
+                if beta:
+                    run("-m", "backend.accounts", "migrate", "--check")
+                    run("-m", "backend.accounts", "makemigrations", "--check", "--dry-run")
+                    run("-m", "tests.beta_acceptance")
+                    from beta_backup import backup, restore
+                    from time import monotonic
+
+                    admin = dict(env, PGDATABASE="agama", PGHOST="127.0.0.1", PGPORT=str(port),
+                                 PGUSER="postgres", PGPASSWORD=password)
+                    archive = folder / "private.dump"
+                    start = monotonic()
+                    backup(pg_bin, archive, admin)
+                    restore(pg_bin, archive, "agama_drill", "agama", admin)
+                    env["AGAMA_DATABASE_URL"] = env["AGAMA_DATABASE_URL"].rsplit("/", 1)[0] + "/agama_drill"
+                    run("-m", "backend.accounts", "migrate", "--noinput")
+                    run("-m", "tests.beta_acceptance", "--restored")
+                    print(f"BACKUP AND RESTORE PASSED in {monotonic() - start:.2f} seconds", flush=True)
+                    return
                 if billing:
                     run("-m", "tests.billing_acceptance", *([str(blender)] if accounts else []))
                 if accounts:
@@ -122,5 +145,6 @@ if __name__ == "__main__":
     parser.add_argument("--skills", action="store_true", help="Also evaluate skill revisions in an isolated Linux Blender")
     parser.add_argument("--accounts", action="store_true", help="Run the private account acceptance suite")
     parser.add_argument("--billing", action="store_true", help="Run the sandbox subscription and ledger suite")
+    parser.add_argument("--beta", action="store_true", help="Exercise invitation races, recovery and a full restore")
     args = parser.parse_args()
-    check(args.pg_bin.resolve(), args.blender, args.skills, args.accounts, args.billing)
+    check(args.pg_bin.resolve(), args.blender, args.skills, args.accounts, args.billing, args.beta)

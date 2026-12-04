@@ -1,6 +1,6 @@
 {% extends "allauth/layouts/base.html" %}{% block content %}
 <h1>Your workspace</h1><p>{{ user.email }}</p>
-<nav><a href="{% url 'billing' %}">Billing and credits</a><a href="{% url 'account_change_password' %}">Change password</a><a href="{% url 'account_email' %}">Manage email</a>
+<nav>{% if beta %}<a href="/account/beta/">Beta feedback and diagnostics</a>{% endif %}<a href="{% url 'billing' %}">Billing and credits</a><a href="{% url 'account_change_password' %}">Change password</a><a href="{% url 'account_email' %}">Manage email</a>
 {% if perms.agama_accounts.view_totals %}<a href="/account/service/">Service totals</a>{% endif %}</nav>
 <section><h2>Usage</h2><p>{{ totals.jobs }} jobs · {{ totals.elapsed|default_if_none:"0" }} ms of job time</p>
 <p>Reported input / output tokens: {{ totals.inputs|default_if_none:"—" }} / {{ totals.outputs|default_if_none:"—" }}.

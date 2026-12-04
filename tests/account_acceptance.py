@@ -35,7 +35,7 @@ def form(client, url, **data):
     return client.post(page.url, data={**data, "csrfmiddlewaretoken": csrf[1]})
 
 
-def register(client, email, password):
+def register(client, email, password, **extra):
     from django.core import mail
 
     ok(
@@ -45,6 +45,7 @@ def register(client, email, password):
             email=email,
             password1=password,
             password2=password,
+            **extra,
         ),
         302,
     )

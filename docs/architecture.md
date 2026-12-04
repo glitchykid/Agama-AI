@@ -94,3 +94,7 @@ The optional single-process host dispatches account pages and device authorizati
 ## Subscription and inference accounting
 
 The account service hands checkout and portal navigation, signed events and periodic reconciliation to a replaceable billing provider. The sandbox records outgoing deliveries before projecting receipts into monthly PostgreSQL funding periods. The receipt, period and initial ledger entry commit atomically. An account row, job reservation and the model adapter connect both modeling APIs to the same charge policy. Each call is marked before dispatch and measured at the provider boundary. Settlement locks the original period, charges known tokens once and returns the unused hold. Unknown provider usage stays pending until receipt reconciliation. [Sandbox lifecycle, ledger and cost reports](billing.md)
+
+## Private beta boundary
+
+PostgreSQL serializes seat reservations and redemption. The account host checks current membership for browser and device access. Consent and diagnostic writes lock the same seat so withdrawal erases earlier samples and blocks later writes. Durable operational job and cost records remain separate. The single worker retries terminal updates and reconciles interrupted work on startup. [Pilot operation, recovery and limits](private-beta.md)

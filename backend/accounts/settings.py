@@ -9,6 +9,9 @@ from psycopg.conninfo import conninfo_to_dict
 SECRET_KEY = os.environ["AGAMA_ACCOUNT_SECRET"]
 if len(SECRET_KEY) < 50:
     raise ValueError("Use a random AGAMA_ACCOUNT_SECRET of at least 50 characters")
+PRIVATE_BETA = os.environ.get("AGAMA_PRIVATE_BETA") == "1"
+if PRIVATE_BETA:
+    ACCOUNT_FORMS = {"signup": "backend.accounts.beta_views.InvitedSignup"}
 PORT = int(os.environ.get("AGAMA_ACCOUNT_PORT", "8765"))
 ORIGIN = f"http://127.0.0.1:{PORT}"
 ALLOWED_HOSTS = ["127.0.0.1"]
@@ -38,6 +41,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "allauth.usersessions.middleware.UserSessionsMiddleware",
+    "backend.accounts.beta_views.membership",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 db = conninfo_to_dict(os.environ["AGAMA_DATABASE_URL"])

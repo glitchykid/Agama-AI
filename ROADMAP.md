@@ -48,6 +48,10 @@ The private development host supports verified email accounts, browser sessions,
 
 Verified accounts can use local test checkout and a monthly billing portal. The private server enforces generation and credit budgets and records measured inference, refunds of unused holds and gross contribution. A real payments partner, commercial prices and public launch remain pending. [Billing lifecycle and acceptance suite](docs/billing.md)
 
+## Phase 13 · Private beta preparation
+
+Invite-only admission, optional diagnostics, private feedback, a database restore drill and installed-extension upgrade checks support a supervised pilot. Participant recruitment, live-provider benchmarking and independent recovery remain pending. [Operator guide and proposed release gates](docs/private-beta.md)
+
 ## Later product milestones
 
 - Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.

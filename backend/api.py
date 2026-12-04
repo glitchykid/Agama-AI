@@ -5,6 +5,8 @@ from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 import hashlib
+import logging
+from django.db import DatabaseError
 import time
 from typing import Annotated, Literal
 
@@ -45,6 +47,7 @@ class ModelingRequest(Input):
 @dataclass
 class Job:
     digest: bytes
+    persisted: bool = False
     state: str = "planning"
     started: float = field(default_factory=time.monotonic)
     finished: float | None = None
@@ -124,6 +127,18 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             return JSONResponse({"detail": "account_login_required" if accounts else "pairing_required"}, 401)
         return await call_next(request)
 
+    async def persist(job, owner, mode, key):
+        terminal = job.finished is not None
+        if job.persisted:
+            return
+        try:
+            await accounts.record(owner, mode, job.snapshot(key, cfg))
+        except DatabaseError:
+            logging.getLogger(__name__).warning("Job accounting unavailable; terminal writes will retry")
+        else:
+            if terminal:
+                job.persisted = True
+
     async def generate(job, spec, owner, planner):
         try:
             async with asyncio.timeout(45):
@@ -154,7 +169,7 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
         finally:
             job.finished = time.monotonic()
             if accounts:
-                await accounts.record(owner, "planner", job.snapshot(spec.job_id, cfg))
+                await persist(job, owner, "planner", spec.job_id)
 
     async def check_deadlines():
         next_billing = 0
@@ -166,7 +181,10 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             for (owner, key), job in list(agents.items()):
                 if job.state == "awaiting_blender" and time.monotonic() - job.started >= agent.MAX_SECONDS:
                     job.stop("failed", "task_timeout")
-                    await accounts.record(owner, "agent", job.snapshot(key, cfg))
+            for mode, pool in (("agent", agents), ("planner", jobs)):
+                for (owner, key), job in list(pool.items()):
+                    if job.finished is not None and not job.persisted:
+                        await persist(job, owner, mode, key)
 
     def prune():
         now = time.monotonic()
@@ -174,7 +192,7 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             if not accounts and task.state == "awaiting_blender" and now - task.started >= agent.MAX_SECONDS:
                 task.stop("failed", "task_timeout")
         for pool in (jobs, agents):
-            for key in [k for k, j in pool.items() if j.finished is not None and j.finished <= now - 300]:
+            for key in [k for k, j in pool.items() if (not accounts or j.persisted) and j.finished is not None and j.finished <= now - 300]:
                 del pool[key]
 
     async def admit(owner, mode, key):
@@ -241,9 +259,9 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             job.state, job.finished = "cancelled", time.monotonic()
             job.task.cancel()
             if accounts:
-                await accounts.record(request.state.owner, "planner", job.snapshot(key, cfg))
+                await persist(job, request.state.owner, "planner", key)
         return job.snapshot(key, cfg)
 
     app.state.admission_lock = admission_lock
-    agent.install(app, cfg, agents, admit, Store(cfg.database_url) if cfg.database_url else None, accounts)
+    agent.install(app, cfg, agents, admit, Store(cfg.database_url) if cfg.database_url else None, persist if accounts else None)
     return app

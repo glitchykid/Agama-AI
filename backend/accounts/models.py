@@ -20,3 +20,32 @@ class Run(models.Model):
             )
         ]
         permissions = [("view_totals", "View aggregate service usage")]
+
+
+class BetaCohort(models.Model):
+    capacity = models.PositiveSmallIntegerField(default=0)
+
+
+class BetaInvite(models.Model):
+    recipient = models.CharField(max_length=64)
+    digest = models.CharField(max_length=64, unique=True)
+    expires = models.DateTimeField()
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
+    telemetry = models.BooleanField(default=False)
+
+
+class BetaSample(models.Model):
+    invite = models.ForeignKey(BetaInvite, on_delete=models.CASCADE)
+    created = models.DateTimeField(auto_now_add=True)
+    run = models.OneToOneField(Run, null=True, on_delete=models.CASCADE)
+    incident = models.CharField(max_length=32, blank=True)
+    verdict = models.CharField(max_length=16, blank=True)
+    repairs = models.PositiveSmallIntegerField()
+
+
+class BetaFeedback(models.Model):
+    invite = models.ForeignKey(BetaInvite, on_delete=models.CASCADE)
+    created = models.DateTimeField(auto_now_add=True)
+    category = models.CharField(max_length=16, choices=[(k, k.title()) for k in ("quality", "installation", "crash", "workflow")])
+    rating = models.PositiveSmallIntegerField(choices=[(i, str(i)) for i in range(1, 6)])
+    message = models.CharField(max_length=500, blank=True)

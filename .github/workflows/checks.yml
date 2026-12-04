@@ -29,13 +29,41 @@ jobs:
       - run: pnpm check:format && pnpm typecheck
       - run: pnpm review:legal && pnpm build
       - run: pnpm test
+  macos-extension:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.11"
+      - name: Verify installed extension and upgrade on macOS
+        run: |
+          arch=$(uname -m)
+          case "$arch" in
+            arm64) sha=c5cd40979f30033bc55ca84fccd00f2c1ddebb1d2f41618f220ef1f596d8b0f6 ;;
+            x86_64) arch=x64; sha=009e437b33e5e131340b8d91eb9005d69ef6f1c67eff1402953a7d40cf94638f ;;
+            *) exit 1 ;;
+          esac
+          file="blender-4.5.16-macos-$arch.dmg"
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/$file" "https://download.blender.org/release/Blender4.5/$file"
+          echo "$sha  $RUNNER_TEMP/$file" | shasum -a 256 -c -
+          mount="$RUNNER_TEMP/blender-volume"
+          mkdir "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$RUNNER_TEMP/$file"
+          trap 'hdiutil detach "$mount"' EXIT
+          python3 scripts/check_blender.py --upgrade --blender "$mount/Blender.app/Contents/MacOS/Blender"
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0, SHA-256 support
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Lint and test the command contract
         run: |
           python3 -m venv "$RUNNER_TEMP/agama-venv"
@@ -55,7 +83,7 @@ jobs:
           tar -xf "$file" -C "$runtime"
           echo "AGAMA_CI_BLENDER=$runtime/blender-4.5.16-linux-x64/blender" >> "$GITHUB_ENV"
       - name: Build, install and run Blender integration checks
-        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --planner demo --agent brief --game --render --blender "$AGAMA_CI_BLENDER"'
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --upgrade --planner demo --agent brief --game --render --blender "$AGAMA_CI_BLENDER"'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: "24"
@@ -73,6 +101,8 @@ jobs:
         env:
           AGAMA_TEST_ACCOUNT_BROWSER: chrome
         run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_memory.py --accounts --billing --pg-bin "$(pg_config --bindir)" --blender "$AGAMA_CI_BLENDER"'
+      - name: Verify private beta admission, load and backup recovery
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_memory.py --beta --pg-bin "$(pg_config --bindir)"'
       - name: Prepare the isolated skill worker
         run: command -v bwrap || (sudo apt-get update -qq && sudo apt-get install -y bubblewrap)
       - name: Compare memory, evaluate private skill versions and compose a held-out asset

@@ -3,6 +3,7 @@
 import asyncio
 from collections import deque
 import os
+import logging
 from functools import partial
 from pathlib import Path
 from time import monotonic
@@ -26,7 +27,12 @@ def create(port):
     django_app = get_asgi_application()
     from backend.api import create_app
     from backend.settings import Settings
+    from django.conf import settings
+    from .models import BetaCohort
     from . import bridge
+
+    if not settings.PRIVATE_BETA and BetaCohort.objects.filter(capacity__gt=0).exists():
+        raise RuntimeError("This cohort requires private beta mode. Start with --beta.")
 
     api = create_app(Settings.from_env(accounts=True), accounts=bridge)
     export = Path(__file__).resolve().parents[2] / "web" / "out"
@@ -108,7 +114,26 @@ def create(port):
 
             return await django_app(scope, receive, private_send)
         if path.startswith(("/v1/", "/v2/")):
-            return await api(scope, receive, send)
+            started = completed = False
+
+            async def track(message):
+                nonlocal started, completed
+                if message["type"] == "http.response.start":
+                    started = True
+                elif message["type"] == "http.response.body":
+                    completed = not message.get("more_body", False)
+                await send(message)
+
+            try:
+                return await api(scope, receive, track)
+            except Exception:
+                # Starlette may re-raise after already sending an opaque 500.
+                logging.getLogger(__name__).error("Modeling API request failed")
+                if not started:
+                    return await PlainTextResponse("Service unavailable", 503)(scope, receive, send)
+                if not completed:
+                    raise RuntimeError("Modeling response interrupted") from None
+                return
         if site:
             try:
                 return await site(scope, receive, send)

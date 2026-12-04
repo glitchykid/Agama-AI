@@ -1,0 +1,5 @@
+{% extends "allauth/layouts/base.html" %}{% block content %}
+<h1>Join the private beta</h1><p>Enter the invitation issued for your verified email address.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/account/beta/join/">{% csrf_token %}<label>Invitation <input type="password" name="invitation" maxlength="64" required></label>
+<button>Join beta</button></form><a href="/account/logout/">Sign out</a>{% endblock %}

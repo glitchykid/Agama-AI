@@ -27,6 +27,7 @@ def check(
     eevee=False,
     memory=False,
     skills=False,
+    upgrade=False,
 ):
     executable = shutil.which(blender)
     if not executable:
@@ -64,7 +65,24 @@ def check(
             expected = set(manifest["build"]["paths"]) | {"blender_manifest.toml"}
             if set(package.namelist()) != expected or package.testzip():
                 raise RuntimeError("Unexpected ZIP contents or CRC failure")
+        if upgrade:
+            # Use the immutable Phase 12 source. It must exist in the local Git object store.
+            baseline = "831d6aea29fc1add068db79f6117cae7b0eb430252518305bff5bf8f53f92ab4"
+            old_source = temp / "old-source"
+            old_zip = temp / "agama_ai-0.12.0.zip"
+            git_zip = temp / "baseline-source.zip"
+            subprocess.run(["git", "archive", "--format=zip", "-o", git_zip, baseline + ":addon/agama_ai"],
+                           cwd=ROOT, check=True)
+            with zipfile.ZipFile(git_zip) as source:
+                source.extractall(old_source)
+            run("-c", "extension", "build", "--source-dir", old_source, "--output-filepath", old_zip)
+            run("-c", "extension", "install-file", "--repo", "user_default", "--enable", old_zip)
+            run("--python-exit-code", "1", "--python", ROOT / "tests/blender_upgrade.py",
+                overrides={"AGAMA_CHECK_VERSION": "0.12.0"})
         run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
+        if upgrade:
+            run("--python-exit-code", "1", "--python", ROOT / "tests/blender_upgrade.py",
+                overrides={"AGAMA_CHECK_VERSION": manifest["version"]})
         run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_smoke.py")
         if "AGAMA_TEST_APPROVAL_FILE" in os.environ and os.getenv("AGAMA_TEST_PRIVATE_DB") == "1":
             run("--python-exit-code", "1", "--python", ROOT / "tests/blender_account.py", online=True,
@@ -137,6 +155,7 @@ def check(
                     env["AGAMA_TEST_VISION"] = "1"
                 run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_agent.py",
                     online=True, timeout=800 if agent == "live" else 120)
+                shutil.copyfile(temp / "beta-benchmark.json", ROOT / "dist/beta-benchmark.json")
                 if agent == "brief":
                     shutil.copyfile(temp / "diagnostic-sheet.png", ROOT / "dist/diagnostic-sheet.png")
             if agent == "brief":
@@ -161,6 +180,7 @@ if __name__ == "__main__":
     parser.add_argument("--agent", choices=("brief", "live"),
                         help="Exercise iterative creation and refinement. Live submits four potentially billable tasks")
     parser.add_argument("--vision", action="store_true", help="Include a synthetic PNG in the first live agent task")
+    parser.add_argument("--upgrade", action="store_true", help="Upgrade an installed Phase 12 ZIP and reopen its scene")
     args = parser.parse_args()
     if args.vision and args.agent != "live":
         parser.error("--vision requires --agent live")
@@ -177,4 +197,5 @@ if __name__ == "__main__":
         args.eevee,
         args.memory,
         args.skills,
+        args.upgrade,
     )

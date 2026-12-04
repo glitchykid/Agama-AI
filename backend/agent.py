@@ -57,6 +57,7 @@ class AgentTask:
     input_tokens: int = 0
     output_tokens: int = 0
     usage_known: bool = True
+    persisted: bool = False
     review_requested: bool = False
     review_stage: str = "first"
     review: dict | None = None
@@ -330,7 +331,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).digest()
 
 
-def install(app, cfg, tasks, admit, store=None, accounts=None):
+def install(app, cfg, tasks, admit, store=None, persist=None):
     library = memory_api.Library(store)
     library.install(app, tasks, body)
 
@@ -338,8 +339,8 @@ def install(app, cfg, tasks, admit, store=None, accounts=None):
         if job.capture and job.finished is not None and not job.archived:
             await library.archive(owner, key, job, cfg)
         snapshot = job.snapshot(key, cfg)
-        if accounts and job.finished is not None:
-            await accounts.record(owner, "agent", snapshot)
+        if persist and job.finished is not None:
+            await persist(job, owner, "agent", key)
         return snapshot
 
     def lookup(key):
@@ -391,9 +392,9 @@ def install(app, cfg, tasks, admit, store=None, accounts=None):
             try:
                 await plan()
             finally:
-                await accounts.record(owner, "agent", job.snapshot(key, cfg))
+                await persist(job, owner, "agent", key)
 
-        job.task = asyncio.create_task(metered_plan() if accounts else plan())
+        job.task = asyncio.create_task(metered_plan() if persist else plan())
 
     @app.post("/v2/tasks", status_code=202)
     async def start(request: Request):
