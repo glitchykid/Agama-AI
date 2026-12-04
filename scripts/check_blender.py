@@ -26,6 +26,7 @@ def check(
     render=False,
     eevee=False,
     memory=False,
+    skills=False,
 ):
     executable = shutil.which(blender)
     if not executable:
@@ -79,6 +80,13 @@ def check(
                     overrides=memory_pairing,
                 )
             shutil.copyfile(temp / "memory-comparison.json", ROOT / "dist/memory-comparison.json")
+        if skills:
+            if os.getenv("AGAMA_TEST_PRIVATE_DB") != "1":
+                raise ValueError("Run scripts/check_memory.py --skills in its disposable database")
+            with planning_server("demo") as pairing:
+                run("--python-exit-code", "1", "--python", ROOT / "tests/blender_skills.py", online=True,
+                    overrides=pairing)
+            shutil.copyfile(temp / "skill-assembly.json", ROOT / "dist/skill-assembly.json")
         if render:
             with planning_server("demo") as render_pairing:
                 if eevee:
@@ -140,6 +148,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blender", default="blender", help="Blender executable name or path")
     parser.add_argument("--ui", action="store_true", help="Also open a temporary window and verify Undo")
+    parser.add_argument("--skills", action="store_true", help="Internal installed-ZIP skill composition check")
     parser.add_argument("--memory", action="store_true", help="Internal disposable PostgreSQL benchmark")
     parser.add_argument("--render", action="store_true", help="Create a prop and render a still and turntable")
     parser.add_argument("--eevee", action="store_true", help="Exercise EEVEE for the turntable in --render")
@@ -164,4 +173,5 @@ if __name__ == "__main__":
         args.render,
         args.eevee,
         args.memory,
+        args.skills,
     )

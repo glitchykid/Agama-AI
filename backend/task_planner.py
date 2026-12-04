@@ -75,7 +75,15 @@ def dimensional_decision(state):
                 if unit:
                     scale = [size / base for size, base in zip(t["size"], unit)]
                     break
-            commands.append(command("primitive.create", id=t["id"], shape=shapes[t["id"]]))
+            shape = shapes[t["id"]]
+            skill = next((ref for ref, recipe in state.get("available_skills", {}).items()
+                          if recipe["shape"] == shape and recipe["operations"] == ["primitive.create", "object.transform"]), None)
+            if skill:
+                commands.append(command("skill.apply", skill=skill, part=t["id"], parameters=[
+                    {"location": t["center"], "scale": scale, "rotation_deg": [0, 0, 0]}
+                ]))
+                continue
+            commands.append(command("primitive.create", id=t["id"], shape=shape))
             commands.append(
                 command(
                     "object.transform",

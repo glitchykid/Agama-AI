@@ -13,7 +13,7 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("list")
-    for action in ("export", "rate", "delete"):
+    for action in ("export", "rate", "delete", "allow-skills", "revoke-skills"):
         p = commands.add_parser(action)
         p.add_argument("task")
         if action == "rate":
@@ -33,6 +33,9 @@ def main():
             "PUT",
             json.dumps({"rating": args.rating, "revision": args.revision}),
         )
+    if args.action in ("allow-skills", "revoke-skills"):
+        path += "/skill-consent"
+        method, payload = "PUT", json.dumps({"allowed": args.action == "allow-skills"})
     if args.action.startswith("delete"):
         method = "DELETE"
     token = os.getenv("AGAMA_PAIRING_TOKEN") or getpass("Private pairing token: ")

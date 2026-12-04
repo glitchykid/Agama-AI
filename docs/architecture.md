@@ -76,3 +76,7 @@ The extension manifest identifies GPL-3.0-or-later. The ZIP contains its complet
 - [Blender 4.5 BMesh operators](https://docs.blender.org/api/4.5/bmesh.ops.html)
 - [Blender 4.5 Mesh data and triangle tessellation](https://docs.blender.org/api/4.5/bpy.types.Mesh.html)
 - [Blender 4.5 extension CLI](https://docs.blender.org/manual/en/4.5/advanced/command_line/extension_arguments.html)
+
+## Skill publication boundary
+
+The server resolves per-owner immutable skill revisions to ordinary v2 tools before dispatch. Discovery, isolated Blender experiments and developer promotion live outside the planner API. Transactional PostgreSQL state binds the approved recipe to its source tasks, runtime fingerprint, baseline and evaluation. Source withdrawal removes dependent revisions. [Lifecycle and verification](skill-evolution.md)

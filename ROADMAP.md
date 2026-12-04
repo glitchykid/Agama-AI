@@ -32,6 +32,10 @@ Local presentation setup covers editable lighting, cameras, procedural finishes,
 
 Private, owner-reviewed strategy retrieval uses PostgreSQL evidence, tool version checks and bounded deterministic search. Two held-out Blender dimensional briefs exercise measured transfer. Evaluate model-assisted transfer across more categories before introducing semantic indexing. [Acceptance and data lifecycle](docs/experience-memory.md)
 
+## Phase 09 · Skill Evolution
+
+Private declarative skill discovery, bounded composition, isolated Blender comparison, explicit promotion and rollback cover short primitive-based sequences. Broader skill families and paid-model selection require held-out evidence. [Skill workflow](docs/skill-evolution.md)
+
 ## Later product milestones
 
 - Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.

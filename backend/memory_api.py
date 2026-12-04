@@ -88,23 +88,46 @@ class Library:
                 raise HTTPException(422, "invalid_rating")
             async with self.lock:
                 revision = await self.call("rate", request.state.owner, key, data["rating"], data["revision"])
+                if data["rating"] < 4:
+                    invalidate(request.state.owner, key)
+                else:
+                    await self.call("discover_skills", request.state.owner, key)
             return {"revision": revision}
+
+        @app.put("/v1/experience/{key}/skill-consent")
+        async def grant(key: str, request: Request):
+            valid(key)
+            data = await body(request, 1024)
+            if type(data) is not dict or set(data) != {"allowed"} or type(data["allowed"]) is not bool:
+                raise HTTPException(422, "invalid_consent")
+            owner = request.state.owner
+            async with self.lock:
+                allowed = await self.call("grant_skills", owner, key, data["allowed"])
+                if allowed:
+                    await self.call("discover_skills", owner, key)
+                else:
+                    invalidate(owner, key)
+            return {"allowed": allowed}
+
+        def invalidate(owner, key):
+            for (user, job_key), job in list(tasks.items()):
+                if (
+                    user == owner
+                    and job.category
+                    and (key is None or key == job_key or key in job.sources or key in job.skill_sources)
+                ):
+                    job.capture = False
+                    job.trace.clear()
+                    job.strategies.clear()
+                    job.skills.clear()
+                    if job.task and not job.task.done():
+                        job.task.cancel()
+                    del tasks[(user, job_key)]
 
         async def forget(owner, key):
             async with self.lock:
                 count = await self.call("erase", owner, key)
-                for (user, job_key), job in list(tasks.items()):
-                    if (
-                        user == owner
-                        and job.category
-                        and (key is None or key == job_key or key in job.sources)
-                    ):
-                        job.capture = False
-                        job.trace.clear()
-                        job.strategies.clear()
-                        if job.task and not job.task.done():
-                            job.task.cancel()
-                        del tasks[(user, job_key)]
+                invalidate(owner, key)
                 return {"deleted": count}
 
         @app.delete("/v1/experience/{key}")

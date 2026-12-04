@@ -79,3 +79,4 @@ Canonical repository: `https://github.com/glitchykid/Agama-AI.git` (`origin`). D
 - Run `--game` for game preparation changes. Check the installed extension, packed images, both profile outputs and the relocated-file reimport results before reporting technical acceptance.
 - Run `--render` for Render Ready changes and `--render --eevee` on a graphics-capable machine. Verify the retained preview measurements, saved scene, image sequence and cancellation through the installed extension.
 - For experience changes run `scripts/check_memory.py` against disposable PostgreSQL and Blender as documented. Preserve per-task consent, paired-owner isolation, the review gate and held-out comparison.
+- For skill changes run the Linux `scripts/check_memory.py --skills` suite documented in docs/skill-evolution.md. Only isolated Blender evidence and explicit operator review may activate a private revision.

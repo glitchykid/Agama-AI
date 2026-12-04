@@ -135,6 +135,7 @@ def episode(job, cfg, key):
             "final_measurements": job.observation,
             "usage": job.snapshot(key, cfg)["usage"],
             "retrieved": job.sources,
+            "skill_applications": job.skill_applications,
             "reported_models": sorted(job.reported_models),
         },
     }
@@ -161,7 +162,8 @@ class Store:
 
     def migrate(self):
         with self.transaction() as conn:
-            conn.execute((Path(__file__).with_name("experience_v1.sql")).read_text(encoding="utf-8"))
+            for name in ("experience_v1.sql", "skills_v1.sql"):
+                conn.execute(Path(__file__).with_name(name).read_text(encoding="utf-8"))
 
     def has_task(self, owner, key):
         with self.transaction(owner) as conn:
@@ -228,8 +230,30 @@ class Store:
             ).fetchall()
             return [{"source": key, "strategy": strategy} for key, strategy in rows]
 
+    def grant_skills(self, owner, key, allowed):
+        with self.transaction(owner) as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 8))", (owner,))
+            if not conn.execute("UPDATE agama_episode SET skill_consent=%s WHERE owner=%s AND task=%s",
+                                (allowed, owner, key)).rowcount:
+                raise KeyError(key)
+        return allowed
+
+    def discover_skills(self, owner, key):
+        with self.transaction(owner) as conn:
+            ready = conn.execute("""SELECT 1 FROM agama_episode WHERE owner=%s AND task=%s AND
+                                  skill_consent AND eligible AND rating>=4""", (owner, key)).fetchone()
+        if ready:
+            from .skill_registry import Registry
+            return Registry(self).discover(owner)
+        return []
+
+    def skill_catalog(self, owner, category, cfg, editing, budget):
+        from .skill_registry import Registry
+        return Registry(self).catalog(owner, category, cfg, editing, budget)
+
     def rate(self, owner, key, rating, revision):
         with self.transaction(owner) as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 8))", (owner,))
             row = conn.execute(
                 "SELECT rating, revision FROM agama_episode WHERE owner=%s AND task=%s FOR UPDATE",
                 (owner, key),
@@ -253,13 +277,13 @@ class Store:
         with self.transaction(owner) as conn:
             if key is not None:
                 row = conn.execute(
-                    """SELECT evidence,strategy,rating,revision,rating_history FROM agama_episode
+                    """SELECT evidence,strategy,rating,revision,rating_history,skill_consent FROM agama_episode
                       JOIN agama_strategy USING (owner,strategy_key) WHERE owner=%s AND task=%s""",
                     (owner, key),
                 ).fetchone()
                 if not row:
                     raise KeyError(key)
-                return dict(row[0], strategy=row[1], rating=row[2], revision=row[3], rating_history=row[4])
+                return dict(row[0], strategy=row[1], rating=row[2], revision=row[3], rating_history=row[4], skill_consent=row[5])
             rows = conn.execute(
                 """SELECT task,category,eligible,rating,revision FROM agama_episode
                 WHERE owner=%s ORDER BY created DESC,task""",

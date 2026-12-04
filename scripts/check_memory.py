@@ -15,7 +15,7 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def check(pg_bin, blender):
+def check(pg_bin, blender, skills=False):
     def pg(tool, *args):
         subprocess.run([str(pg_bin / tool), *map(str, args)], check=True, timeout=60)
 
@@ -84,6 +84,7 @@ def check(pg_bin, blender):
                 "test_memory.py",
                 "-v",
             )
+            run("-m", "unittest", "discover", "-s", "tests", "-p", "test_skills.py", "-v")
             run("scripts/check_blender.py", "--blender", str(blender), "--memory")
             pg("pg_ctl", "-D", data, "-l", folder / "server.log", "-m", "fast", "-w", "restart")
             with psycopg.connect(env["AGAMA_DATABASE_URL"]) as conn:
@@ -92,6 +93,9 @@ def check(pg_bin, blender):
                 if (count, rated) != (6, 1):
                     raise RuntimeError("Benchmark evidence did not survive the PostgreSQL restart")
                 print("POSTGRES RESTART PASSED: six private episodes, one reviewed")
+            if skills:
+                run("-m", "tests.skill_lifecycle", str(Path(blender).resolve()))
+                run("scripts/check_blender.py", "--blender", str(blender), "--skills")
         finally:
             pg("pg_ctl", "-D", data, "-m", "fast", "-w", "stop")
 
@@ -105,5 +109,6 @@ if __name__ == "__main__":
         help="Directory containing initdb and pg_ctl",
     )
     parser.add_argument("--blender", default="blender")
+    parser.add_argument("--skills", action="store_true", help="Also evaluate skill revisions in an isolated Linux Blender")
     args = parser.parse_args()
-    check(args.pg_bin.resolve(), args.blender)
+    check(args.pg_bin.resolve(), args.blender, args.skills)

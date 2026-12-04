@@ -19,6 +19,7 @@ from contracts.v2.agent_contract import (
     observations,
     validate_decision,
 )
+from .skills import compose
 from .providers import ProviderError
 from .task_planner import decide
 from .request_review import check_request
@@ -72,6 +73,9 @@ class AgentTask:
     capture: bool = False
     archived: bool = False
     reported_models: set = field(default_factory=set)
+    skills: dict = field(default_factory=dict)
+    skill_sources: set = field(default_factory=set)
+    skill_applications: list = field(default_factory=list)
     strategies: list = field(default_factory=list)
     sources: list = field(default_factory=list)
     trace: list = field(default_factory=list)
@@ -118,6 +122,7 @@ class AgentTask:
     def context(self):
         return {
             **({"reviewed_strategies": self.strategies} if self.strategies else {}),
+            **({"available_skills": self.skills} if self.skills else {}),
             "prompt": self.prompt,
             "initial": self.initial,
             "editing": self.editing,
@@ -184,6 +189,9 @@ async def advance(job, provider, cfg, images=None):
                         reply.finish == "stop" and len(raw) <= MAX_MESSAGE, "Invalid or incomplete decision"
                     )
                     action = decode_json(raw)
+                    applied = []
+                    if job.skills and type(action) is dict and "commands" in action:
+                        action["commands"], applied = compose(action["commands"], job.skills)
                     validate_decision(action, job.observation)
                     check_scope(action["steps"], job.targets or action["targets"])
                     for cmd in action["commands"]:
@@ -267,6 +275,7 @@ async def advance(job, provider, cfg, images=None):
                             return
                         job.repairs += 1
                     job.revision += 1
+                    job.skill_applications.extend(dict(item, revision=job.revision) for item in applied)
                     job.work_plan = action["steps"]
                     job.state, job.decision = "awaiting_blender", action
                     return
@@ -356,6 +365,10 @@ def install(app, cfg, tasks, admit, store=None):
                             if job.recall
                             else []
                         )
+                        if job.recall:
+                            catalog = await library.call("skill_catalog", owner, job.category, cfg, job.editing, job.triangle_budget)
+                            job.skills = {ref: pair[0] for ref, pair in catalog.items()}
+                            job.skill_sources = {source for _, sources in catalog.values() for source in sources}
                     except HTTPException:
                         job.stop("failed", "memory_unavailable")
                         return

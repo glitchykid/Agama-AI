@@ -10,7 +10,9 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**Phase 08 · pre-alpha, version 0.8.0.** Experience Memory stores opt-in modeling evidence in PostgreSQL. The agent can consult the owner's reviewed strategies before planning a related task. On two held-out dimensional briefs, reuse reduced planning from four calls to three with zero outstanding geometric checks. [Setup, privacy controls and comparison](docs/experience-memory.md)
+**Phase 09 · pre-alpha, version 0.9.0.** The private skill registry mines typed tool sequences from separately authorized tasks. Developers can test, approve, optimize and roll back revisions. The agent can compose published skills in a new model. [Skill evolution and acceptance tests](docs/skill-evolution.md)
+
+Experience Memory stores opt-in modeling evidence in PostgreSQL. The agent can consult the owner's reviewed strategies before planning a related task. On two held-out dimensional briefs, reuse reduced planning from four calls to three with zero outstanding geometric checks. [Setup, privacy controls and comparison](docs/experience-memory.md)
 
 Render Ready can model a static prop through the existing planner, build an independently editable studio scene and render a still or turntable. A local image comparison evaluates one bounded correction to composition, finish and lighting. [Render Ready guide](docs/render-ready.md)
 
@@ -24,18 +26,18 @@ Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. B
 python scripts/check_blender.py --blender blender
 ```
 
-This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.8.0.zip`.
+This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.9.0.zip`.
 
 To build only, create `dist` if needed and run Blender directly.
 
 ```sh
 python -c "from pathlib import Path; Path('dist').mkdir(exist_ok=True)"
 blender --command extension build --source-dir addon/agama_ai --output-dir dist
-blender --command extension validate dist/agama_ai-0.8.0.zip
+blender --command extension validate dist/agama_ai-0.9.0.zip
 ```
 
 1. In Blender, open **Edit → Preferences → Get Extensions**.
-2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.8.0.zip`.
+2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.9.0.zip`.
 3. Ensure **Agama AI** is enabled in **Preferences → Add-ons**. [Blender 4.5 installation guide](https://docs.blender.org/manual/en/4.5/editors/preferences/extensions.html)
 
 ## Choose a planner

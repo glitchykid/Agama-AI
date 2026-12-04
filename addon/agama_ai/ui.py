@@ -314,7 +314,7 @@ def poll_result():
 
 class AGAMA_PG_session(bpy.types.PropertyGroup):
     capture: bpy.props.BoolProperty(name="Save this task to private memory", options={"SKIP_SAVE"})
-    recall: bpy.props.BoolProperty(name="Use my reviewed strategies", options={"SKIP_SAVE"})
+    recall: bpy.props.BoolProperty(name="Use my reviewed strategies and published skills", options={"SKIP_SAVE"})
     category: bpy.props.EnumProperty(
         name="Task category",
         items=[

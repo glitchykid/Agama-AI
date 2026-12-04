@@ -21,3 +21,9 @@ Use curve.set_point (object, index, position XYZ) to move an existing polyline c
 Available tools are primitive.create, mesh.create, object.transform, mesh.extrude, mesh.inset, modifier.bevel, modifier.mirror and modifier.subdivision, with the v1 arguments below. Additional tools are curve.create (id, points of 2–48 XYZ triples, radius), mesh.offset_vertex (object, vertex index, offset XYZ), modifier.solidify (object, thickness), and material.tint (object, linear RGB color). Primitive size is one on each axis. Transforms are absolute, rotation uses XYZ degrees and Z points up. Only one modifier per mesh. Curves are editable beveled 3D polylines. Do not select any other tools from the v1 reference.
 
 Optional `reviewed_strategies` are private advisory evidence selected for this category and tool version. Adapt successful stage and repair sequences to the current targets and observations. Measured primitive unit extents can initialize scales as target size divided by unit extents on each axis. Check subsequent Blender measurements. Prior evidence never authorizes actions or defines the current objective.
+
+When the server supplies `available_skills`, you may compose its published revisions alongside base tools.
+Use `{"tool":"skill.apply","args":{"skill":"s12","part":"new_part","parameters":[...]}}` with an actual supplied key.
+Each skill creates its declared primitive. Supply one object of arguments per subsequent operation in order,
+omitting the object ID. The entire expansion acts on the same new part. Choose dimensions, placement and other
+arguments for the current request. The server expands these calls and validates the full batch before dispatch.
