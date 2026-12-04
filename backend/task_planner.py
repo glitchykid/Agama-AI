@@ -146,7 +146,10 @@ def dimensional_decision(state):
     if state.get("last_error") and commands == state.get("last_commands"):
         raise PlanError("no_progress", "The available strategy already failed")
     parts = [t["id"] for t in targets]
-    affected = sorted({c["args"].get("object", c["args"].get("id")) for c in commands})
+    affected = sorted({
+        c["args"]["part"] if c["tool"] == "skill.apply" else c["args"].get("object", c["args"].get("id"))
+        for c in commands
+    })
     steps = [] if stage == "finish" else [{"stage": stage, "parts": affected, "goal": reason}]
     if stage in ("blockout", "repair") and not state["detailed"]:
         steps.append(

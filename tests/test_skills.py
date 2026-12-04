@@ -9,6 +9,8 @@ from uuid import uuid4
 from backend.experience import Store, signature, versions
 from backend.skill_lab import runtime, trials
 from backend.skill_registry import Registry
+from backend.task_planner import dimensional_decision
+from contracts.v2.agent_contract import validate_decision
 from backend.skills import CREATE, TRANSFORM, IDENTITY, compose, discover, expand
 from test_agent import DecisionDouble, DEMO, TARGET, action, ready, submit
 from test_backend import client
@@ -28,6 +30,17 @@ def invocation(ref="s1", part="stand", slots=None):
 
 
 class SkillTests(unittest.TestCase):
+    def test_dimensional_planner_preserves_scope_for_mixed_and_composed_parts(self):
+        for catalog in ({"s1": RECIPE}, {"s1": RECIPE, "s2": dict(RECIPE, shape="cylinder")}):
+            brief = "Gauge: bracket cube 0.3x0.4x0.5 at 0,0,1; drum cylinder 1x1x1 at 0,0,0"
+            state = dict(prompt=brief, initial=[], observation=[], targets=[], detailed=False,
+                         available_skills=catalog, quality_requested=True)
+            action = dimensional_decision(state)
+            self.assertEqual(action["steps"][0]["parts"], ["bracket", "drum"])
+            action["commands"], uses = compose(action["commands"], catalog)
+            self.assertEqual(len(uses), len(catalog))
+            validate_decision(action, [])
+
     def test_discovery_abstraction_and_boundaries(self):
         commands = expand(RECIPE, "private_source", [IDENTITY])
         commands += [
