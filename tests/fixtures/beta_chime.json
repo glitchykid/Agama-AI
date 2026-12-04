@@ -1,0 +1,12 @@
+{
+  "category": "percussion instrument",
+  "brief": "Museum chime: rail cube 0.72x0.09x0.10 at 0,0,0.05; bass cube 0.13x0.55x0.045 at -0.22,0,0.125; middle cube 0.13x0.42x0.045 at 0,0,0.125; treble cube 0.13x0.29x0.045 at 0.22,0,0.125",
+  "parts": ["rail", "bass", "middle", "treble"],
+  "measured_part": "rail",
+  "size": [0.72, 0.09, 0.10],
+  "part_sizes": {
+    "bass": [0.13, 0.55, 0.045],
+    "middle": [0.13, 0.42, 0.045],
+    "treble": [0.13, 0.29, 0.045]
+  }
+}

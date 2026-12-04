@@ -83,6 +83,9 @@ jobs:
           tar -xf "$file" -C "$runtime"
           echo "AGAMA_CI_BLENDER=$runtime/blender-4.5.16-linux-x64/blender" >> "$GITHUB_ENV"
       - name: Build, install and run Blender integration checks
+        env:
+          AGAMA_PRIVATE_BETA: "1"
+          AGAMA_DATABASE_URL: postgresql://unused.invalid/example
         run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --upgrade --planner demo --agent brief --game --render --blender "$AGAMA_CI_BLENDER"'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:

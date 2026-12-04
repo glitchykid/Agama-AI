@@ -67,6 +67,7 @@ def check(pg_bin, blender, skills=False, accounts=False, billing=False, beta=Fal
                 AGAMA_DATABASE_URL=f"postgresql://agama:{secret}@127.0.0.1:{port}/agama",
                 AGAMA_MEMORY_OWNER="benchmark",
                 AGAMA_TEST_PRIVATE_DB="1",
+                AGAMA_PRIVATE_BETA="1" if beta else "0",
                 AGAMA_EXTRA_PAIRINGS="{}",
             )
 
@@ -78,7 +79,6 @@ def check(pg_bin, blender, skills=False, accounts=False, billing=False, beta=Fal
                 env["AGAMA_PROVIDER"] = "demo"
                 env["AGAMA_ACCOUNT_SECRET"] = secrets.token_urlsafe(50)
                 if beta:
-                    env["AGAMA_PRIVATE_BETA"] = "1"
                     run("-m", "backend.accounts", "migrate", "auth", "--noinput")
                     run("-m", "backend.accounts", "migrate", "agama_accounts", "0001", "--noinput")
                     run("-m", "tests.beta_acceptance", "--before-migration")

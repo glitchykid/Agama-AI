@@ -17,6 +17,11 @@ def planning_server(mode):
         yield {}
         return
     env = os.environ.copy()
+    # A benchmark must not start account recovery or use the operator's cohort database.
+    env.pop("AGAMA_PRIVATE_BETA", None)
+    if env.get("AGAMA_TEST_PRIVATE_DB") != "1":
+        for key in ("AGAMA_DATABASE_URL", "AGAMA_MEMORY_OWNER", "AGAMA_EXTRA_PAIRINGS"):
+            env.pop(key, None)
     if mode == "live" and env.get("AGAMA_PROVIDER") not in ("openai", "compatible"):
         raise ValueError("Live check requires an explicitly configured openai or compatible provider")
     if mode == "demo":

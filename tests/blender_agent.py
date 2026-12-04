@@ -21,6 +21,8 @@ session.mode = "AGENT" if live else "BRIEF"
 session.dev_pairing = True
 session.token, session.port = os.environ["AGAMA_TEST_PAIRING"], int(os.environ["AGAMA_TEST_PORT"])
 fixtures = json.loads((Path(__file__).parent / "fixtures/agent_prompts.json").read_text())
+if not live:
+    fixtures.insert(-1, json.loads((Path(__file__).parent / "fixtures/beta_chime.json").read_text()))
 user_cube = bpy.context.active_object
 user_shape = [tuple(v.co) for v in user_cube.data.vertices]
 
@@ -83,6 +85,8 @@ for case in fixtures:
     rows = {r["id"]: r for r in task.observation}
     assert all(r["triangles"] > 0 for r in rows.values())
     dimensions(rows[case["measured_part"]]["size"], case["size"])
+    for part, size in case.get("part_sizes", {}).items():
+        dimensions(rows[part]["size"], size)
     if not live:
         if not assets:
             assert task.reviewed_revision == 1 and "Measured" in session.review_text and not session.visual
