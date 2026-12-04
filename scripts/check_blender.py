@@ -16,7 +16,17 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "addon" / "agama_ai"
 
 
-def check(blender, ui=False, planner=None, agent=None, vision=False, game=False, render=False, eevee=False):
+def check(
+    blender,
+    ui=False,
+    planner=None,
+    agent=None,
+    vision=False,
+    game=False,
+    render=False,
+    eevee=False,
+    memory=False,
+):
     executable = shutil.which(blender)
     if not executable:
         raise SystemExit(f"Cannot find Blender executable: {blender}")
@@ -55,6 +65,20 @@ def check(blender, ui=False, planner=None, agent=None, vision=False, game=False,
                 raise RuntimeError("Unexpected ZIP contents or CRC failure")
         run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
         run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_smoke.py")
+        if memory:
+            if os.getenv("AGAMA_TEST_PRIVATE_DB") != "1":
+                raise ValueError("Run scripts/check_memory.py with its disposable PostgreSQL database")
+            with planning_server("demo") as memory_pairing:
+                run(
+                    "--python-exit-code",
+                    "1",
+                    "--python",
+                    ROOT / "tests/blender_memory.py",
+                    online=True,
+                    timeout=240,
+                    overrides=memory_pairing,
+                )
+            shutil.copyfile(temp / "memory-comparison.json", ROOT / "dist/memory-comparison.json")
         if render:
             with planning_server("demo") as render_pairing:
                 if eevee:
@@ -116,6 +140,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blender", default="blender", help="Blender executable name or path")
     parser.add_argument("--ui", action="store_true", help="Also open a temporary window and verify Undo")
+    parser.add_argument("--memory", action="store_true", help="Internal disposable PostgreSQL benchmark")
     parser.add_argument("--render", action="store_true", help="Create a prop and render a still and turntable")
     parser.add_argument("--eevee", action="store_true", help="Exercise EEVEE for the turntable in --render")
     parser.add_argument("--game", action="store_true", help="Prepare static assets, bake textures and reimport every game format")
@@ -129,4 +154,14 @@ if __name__ == "__main__":
         parser.error("--vision requires --agent live")
     if args.eevee and not args.render:
         parser.error("--eevee requires --render")
-    check(args.blender, args.ui, args.planner, args.agent, args.vision, args.game, args.render, args.eevee)
+    check(
+        args.blender,
+        args.ui,
+        args.planner,
+        args.agent,
+        args.vision,
+        args.game,
+        args.render,
+        args.eevee,
+        args.memory,
+    )

@@ -18,6 +18,9 @@ else:
 
 MAX_REPLY = 256 * 1024
 ERRORS = {
+    "memory_unavailable": "Private memory is unavailable. Check the PostgreSQL configuration",
+    "memory_full": "Private memory is full. Delete old records before retrying",
+    "stale_revision": "Rating changed. Review the current revision in the memory library",
     "needs_review": "Quality needs review. See the retained checkpoint report",
     "repair_budget": "Repair limit reached. See the quality report",
     "no_progress": "Repair stopped without progress. The previous geometry was retained",
@@ -80,6 +83,17 @@ def run(request, token, port, stopped):
     key = request["job_id"]
     if not re.fullmatch(r"[a-f0-9]{32}", key) or type(port) is not int or not 1 <= port <= 65535:
         raise NetworkError("Invalid local connection settings")
+    if "_rating" in request:
+        rating = request["_rating"]
+        if type(rating) is not int or not 1 <= rating <= 5:
+            raise NetworkError("Invalid rating")
+        return exchange(
+            port,
+            token,
+            "PUT",
+            "/v1/experience/" + key + "/rating",
+            json.dumps({"rating": rating, "revision": 1}).encode(),
+        )
     collection = "/v2/tasks" if "editing" in request or "revision" in request else "/v1/jobs"
     path = collection + "/" + key
     submission = path + "/feedback" if "revision" in request else collection

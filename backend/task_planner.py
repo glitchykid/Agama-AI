@@ -69,13 +69,19 @@ def dimensional_decision(state):
     if missing:
         stage, reason = "blockout", "Lay out the requested part primitives."
         for t in missing:
+            scale = [max(0.1, round(d, 1)) for d in t["size"]]
+            for strategy in state.get("reviewed_strategies", []):
+                unit = strategy["measured_unit_extents"].get(shapes[t["id"]])
+                if unit:
+                    scale = [size / base for size, base in zip(t["size"], unit)]
+                    break
             commands.append(command("primitive.create", id=t["id"], shape=shapes[t["id"]]))
             commands.append(
                 command(
                     "object.transform",
                     object=t["id"],
                     location=t["center"],
-                    scale=[max(0.1, round(d, 1)) for d in t["size"]],
+                    scale=scale,
                     rotation_deg=[0] * 3,
                 )
             )

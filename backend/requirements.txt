@@ -16,3 +16,5 @@ pydantic-core==2.41.5
 starlette==0.50.0
 typing-extensions==4.16.0
 typing-inspection==0.4.5
+psycopg[binary]==3.3.9
+tzdata==2026.6; sys_platform == "win32"

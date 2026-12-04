@@ -78,3 +78,4 @@ Canonical repository: `https://github.com/glitchykid/Agama-AI.git` (`origin`). D
 - Keep both v2 modules (`agent_contract.py` and `quality.py`) identical in `contracts/v2/` and the installed extension. Run `--agent brief` for iterative modeling changes. This also runs the damaged-asset suite and checks candidate rollback on real Blender geometry.
 - Run `--game` for game preparation changes. Check the installed extension, packed images, both profile outputs and the relocated-file reimport results before reporting technical acceptance.
 - Run `--render` for Render Ready changes and `--render --eevee` on a graphics-capable machine. Verify the retained preview measurements, saved scene, image sequence and cancellation through the installed extension.
+- For experience changes run `scripts/check_memory.py` against disposable PostgreSQL and Blender as documented. Preserve per-task consent, paired-owner isolation, the review gate and held-out comparison.

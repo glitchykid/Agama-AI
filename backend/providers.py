@@ -31,6 +31,7 @@ class Reply:
     input_tokens: int | None
     output_tokens: int | None
     finish: str = "stop"
+    model_version: str | None = None
 
 
 class AIProvider(Protocol):
@@ -103,6 +104,11 @@ class ChatProvider:
             if message.get("refusal"):
                 finish = "refusal"
             content = message.get("content")
-            return Reply(content if isinstance(content, str) else "", *tokens, finish=finish)
+            model = outer.get("model")
+            if model is not None and (type(model) is not str or not 0 < len(model) <= 200):
+                raise ValueError()
+            return Reply(
+                content if isinstance(content, str) else "", *tokens, finish=finish, model_version=model
+            )
         except (ValueError, KeyError, TypeError, AttributeError):
             raise ProviderError("provider_response_invalid") from None

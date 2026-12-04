@@ -1,0 +1,109 @@
+"""Exercise PostgreSQL and the installed Blender agent in a disposable authenticated cluster."""
+
+import argparse
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+
+import psycopg
+from psycopg import sql
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def check(pg_bin, blender):
+    def pg(tool, *args):
+        subprocess.run([str(pg_bin / tool), *map(str, args)], check=True, timeout=60)
+
+    with tempfile.TemporaryDirectory(prefix="agama-memory-") as tmp:
+        folder = Path(tmp)
+        password = secrets.token_hex(24)
+        authfile = folder / "password"
+        authfile.write_text(password, encoding="ascii")
+        data = folder / "cluster"
+        pg(
+            "initdb",
+            "-D",
+            data,
+            "-U",
+            "postgres",
+            "-A",
+            "scram-sha-256",
+            "--pwfile",
+            authfile,
+            "--no-locale",
+            "-E",
+            "UTF8",
+        )
+        authfile.unlink()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        with (data / "postgresql.conf").open("a", encoding="utf-8") as f:
+            f.write(f"\nlisten_addresses = '127.0.0.1'\nport = {port}\nunix_socket_directories = ''\n")
+        try:
+            pg("pg_ctl", "-D", data, "-l", folder / "server.log", "-w", "start")
+        except subprocess.CalledProcessError:
+            print((folder / "server.log").read_text(errors="replace"), file=sys.stderr)
+            raise
+        try:
+            secret = secrets.token_hex(24)
+            with psycopg.connect(
+                host="127.0.0.1",
+                port=port,
+                user="postgres",
+                password=password,
+                dbname="postgres",
+                autocommit=True,
+            ) as conn:
+                conn.execute(sql.SQL("CREATE ROLE agama LOGIN PASSWORD {}").format(sql.Literal(secret)))
+                conn.execute("CREATE DATABASE agama OWNER agama")
+            env = dict(
+                os.environ,
+                AGAMA_DATABASE_URL=f"postgresql://agama:{secret}@127.0.0.1:{port}/agama",
+                AGAMA_MEMORY_OWNER="benchmark",
+                AGAMA_TEST_PRIVATE_DB="1",
+                AGAMA_EXTRA_PAIRINGS="{}",
+            )
+
+            def run(*args):
+                subprocess.run([sys.executable, *args], cwd=ROOT, env=env, check=True, timeout=360)
+
+            run("-m", "backend.experience")
+            run(
+                "-m",
+                "unittest",
+                "discover",
+                "-s",
+                "tests",
+                "-p",
+                "test_memory.py",
+                "-v",
+            )
+            run("scripts/check_blender.py", "--blender", str(blender), "--memory")
+            pg("pg_ctl", "-D", data, "-l", folder / "server.log", "-m", "fast", "-w", "restart")
+            with psycopg.connect(env["AGAMA_DATABASE_URL"]) as conn:
+                conn.execute("SELECT set_config('agama.owner', 'benchmark', true)")
+                count, rated = conn.execute("SELECT count(*),count(rating) FROM agama_episode").fetchone()
+                if (count, rated) != (6, 1):
+                    raise RuntimeError("Benchmark evidence did not survive the PostgreSQL restart")
+                print("POSTGRES RESTART PASSED: six private episodes, one reviewed")
+        finally:
+            pg("pg_ctl", "-D", data, "-m", "fast", "-w", "stop")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--pg-bin",
+        type=Path,
+        required=True,
+        help="Directory containing initdb and pg_ctl",
+    )
+    parser.add_argument("--blender", default="blender")
+    args = parser.parse_args()
+    check(args.pg_bin.resolve(), args.blender)

@@ -10,7 +10,9 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**Phase 07 · pre-alpha, version 0.7.0.** Render Ready can model a static prop through the existing planner, build an independently editable studio scene and render a still or turntable. A local image comparison evaluates one bounded correction to composition, finish and lighting. [Render Ready guide](docs/render-ready.md)
+**Phase 08 · pre-alpha, version 0.8.0.** Experience Memory stores opt-in modeling evidence in PostgreSQL. The agent can consult the owner's reviewed strategies before planning a related task. On two held-out dimensional briefs, reuse reduced planning from four calls to three with zero outstanding geometric checks. [Setup, privacy controls and comparison](docs/experience-memory.md)
+
+Render Ready can model a static prop through the existing planner, build an independently editable studio scene and render a still or turntable. A local image comparison evaluates one bounded correction to composition, finish and lighting. [Render Ready guide](docs/render-ready.md)
 
 Game Ready turns a selected Agama prop into an editable high/low asset, baked PBR textures, LODs, convex collision and verified FBX, glTF or GLB exports. The validation report records triangle budgets, shape error, UVs, texel density, bake coverage and round-trip measurements. The agent can also enforce a triangle budget during modeling. Unity and Unreal profiles have Blender-side acceptance checks. Native editor verification remains open. [Game Ready workflow and examples](docs/game-ready.md) · [Self-correction](docs/self-correction.md)
 
@@ -22,18 +24,18 @@ Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. B
 python scripts/check_blender.py --blender blender
 ```
 
-This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.7.0.zip`.
+This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.8.0.zip`.
 
 To build only, create `dist` if needed and run Blender directly.
 
 ```sh
 python -c "from pathlib import Path; Path('dist').mkdir(exist_ok=True)"
 blender --command extension build --source-dir addon/agama_ai --output-dir dist
-blender --command extension validate dist/agama_ai-0.7.0.zip
+blender --command extension validate dist/agama_ai-0.8.0.zip
 ```
 
 1. In Blender, open **Edit → Preferences → Get Extensions**.
-2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.7.0.zip`.
+2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.8.0.zip`.
 3. Ensure **Agama AI** is enabled in **Preferences → Add-ons**. [Blender 4.5 installation guide](https://docs.blender.org/manual/en/4.5/editors/preferences/extensions.html)
 
 ## Choose a planner
@@ -103,7 +105,7 @@ The [architecture notes](docs/architecture.md) describe the path from provider t
 
 ## Known limitations
 
-- The two original demo modes produce fixed assets. Dimensional brief mode requires explicit dimensions, primitive shapes and placements. Free-text decomposition and artistic quality require evaluation with a real model. The development backend serves one developer on loopback and retains task state in memory.
+- The two original demo modes produce fixed assets. Dimensional brief mode requires explicit dimensions, primitive shapes and placements. Free-text decomposition and artistic quality require evaluation with a real model. The development backend uses owner-scoped loopback pairing and keeps active task state in memory. Opt-in experience persists in PostgreSQL.
 - The first contract supports job-owned meshes, one live modifier per object and one assigned material per mesh. Face references follow the current base mesh's ordering.
 - Game Ready checks UV layout, baked maps and exported static mesh files. Mesh self-intersections, global normal orientation, artistic suitability and in-engine rendering or physics require separate review.
 - Demo assets appear at the origin. Live placement follows the validated model plan. Hardware benchmarks and broad platform validation remain open.

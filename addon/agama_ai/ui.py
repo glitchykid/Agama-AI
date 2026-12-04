@@ -56,6 +56,7 @@ class Pending:
     outcome: str = "running"
     triangle_budget: int | None = None
     presentation: tuple | None = None
+    memory: bool = False
 
 
 _pending = None
@@ -157,6 +158,14 @@ def show_quality(session, job, state):
 
 def agent_step(ctx, session, job, reply):
     require(type(reply) is dict and "assessment" in reply, "Use a Phase 05 development server")
+    if job.memory:
+        info = reply.pop("memory", None)
+        fields(info, ("sources", "archived"))
+        integer(0, 3)(info["sources"])
+        require(type(info["archived"]) is bool, "Invalid memory acknowledgement")
+        session.memory_status = iface("Reviewed strategies retrieved: {count}").format(count=info["sources"])
+        if info["archived"]:
+            session.memory_key = job.job_id
     result = reply.pop("assessment")
     fields(result, ("repairs", "request_check", "evidence", "followup_usd"))
     integer(0, quality.MAX_REPAIRS)(result["repairs"])
@@ -277,7 +286,12 @@ def poll_result():
             return 0.1
         result = job.client.read()
         with ctx.temp_override(window=window):
-            if job.asset:
+            if job.mode == "rating":
+                fields(result, ("revision",))
+                integer(1, 2**31 - 1)(result["revision"])
+                session.status = iface("Private experience rated")
+                session.memory_key = ""
+            elif job.asset:
                 if agent_step(ctx, session, job, result):
                     refresh()
                     return 0.1
@@ -299,6 +313,18 @@ def poll_result():
 
 
 class AGAMA_PG_session(bpy.types.PropertyGroup):
+    capture: bpy.props.BoolProperty(name="Save this task to private memory", options={"SKIP_SAVE"})
+    recall: bpy.props.BoolProperty(name="Use my reviewed strategies", options={"SKIP_SAVE"})
+    category: bpy.props.EnumProperty(
+        name="Task category",
+        items=[
+            (k, k.title(), "") for k in ("furniture", "display", "lighting", "vessel", "mechanical", "other")
+        ],
+        default="other",
+    )
+    memory_status: bpy.props.StringProperty(options={"SKIP_SAVE"})
+    memory_key: bpy.props.StringProperty(options={"SKIP_SAVE"})
+    rating: bpy.props.IntProperty(name="My rating (4–5 approves reuse)", default=3, min=1, max=5)
     game_limit: bpy.props.BoolProperty(name="Model to a triangle budget", options={'SKIP_SAVE'})
     aligned: bpy.props.BoolProperty(name="Enforce aligned front silhouette", options={'SKIP_SAVE'})
     quality_json: bpy.props.StringProperty(options={'SKIP_SAVE'})
@@ -408,6 +434,13 @@ class AGAMA_OT_request(bpy.types.Operator):
                 require(bool(rows) == editing, "Unexpected asset scope")
                 request = {"job_id": key, "mode": mode, "prompt": session.prompt,
                            "editing": editing, "observation": rows, "quality":True}
+                if not presenting and (session.capture or session.recall):
+                    request["memory"] = {
+                        "version": 1,
+                        "category": session.category,
+                        "recall": session.recall,
+                        "capture": session.capture,
+                    }
                 if session.game_limit and not presenting:
                     request["triangle_budget"] = context.window_manager.agama_game.budget
                 if review:
@@ -422,11 +455,29 @@ class AGAMA_OT_request(bpy.types.Operator):
                 request = {"job_id": key, "mode": mode, "prompt": session.prompt,
                            "inspection": planning_summary(context.active_object) if session.share else []}
             client = PlanningProcess(request, session.token, session.port)
-            _pending = Pending(key, mode, context.scene.session_uid, context.window.as_pointer(),
-                               client, time.monotonic(), asset=asset, observation=rows, stamp=stamp,
-                               token=session.token, port=session.port, has_blockout=bool(rows), prompt=session.prompt,
-                               triangle_budget=request.get("triangle_budget"),
-                               review_requested=review, review_stage=session.review_stage, reference=reference, visual_guard=guard)
+            _pending = Pending(
+                key,
+                mode,
+                context.scene.session_uid,
+                context.window.as_pointer(),
+                client,
+                time.monotonic(),
+                asset=asset,
+                observation=rows,
+                stamp=stamp,
+                token=session.token,
+                port=session.port,
+                has_blockout=bool(rows),
+                prompt=session.prompt,
+                memory="memory" in request,
+                triangle_budget=request.get("triangle_budget"),
+                review_requested=review,
+                review_stage=session.review_stage,
+                reference=reference,
+                visual_guard=guard,
+            )
+            session.capture = session.recall = False
+            session.memory_key = session.memory_status = ""
             session.visual = False
             session.aligned = False
             if not bpy.app.timers.is_registered(poll_result):
@@ -437,6 +488,36 @@ class AGAMA_OT_request(bpy.types.Operator):
             return {'CANCELLED'}
         session.failed, session.status = False, iface("Waiting for the local server")
         return {'FINISHED'}
+
+
+class AGAMA_OT_rate(bpy.types.Operator):
+    bl_idname = "agama.rate_experience"
+    bl_label = "Rate private experience"
+
+    @classmethod
+    def poll(cls, ctx):
+        return bool(not _pending and ctx.window_manager.agama_session.memory_key and bpy.app.online_access)
+
+    def execute(self, ctx):
+        global _pending
+        s = ctx.window_manager.agama_session
+        try:
+            client = PlanningProcess({"job_id": s.memory_key, "_rating": s.rating}, s.token, s.port)
+            _pending = Pending(
+                s.memory_key,
+                "rating",
+                ctx.scene.session_uid,
+                ctx.window.as_pointer(),
+                client,
+                time.monotonic(),
+            )
+            if not bpy.app.timers.is_registered(poll_result):
+                bpy.app.timers.register(poll_result, first_interval=0.1)
+            s.failed = False
+        except (OSError, ValueError) as exc:
+            s.status = str(exc)
+            return {"CANCELLED"}
+        return {"FINISHED"}
 
 
 class AGAMA_OT_cancel(bpy.types.Operator):
@@ -520,6 +601,19 @@ class AGAMA_PT_modeling(bpy.types.Panel):
                 controls.prop(session,"game_limit")
                 if session.game_limit:
                     controls.prop(context.window_manager.agama_game,"budget")
+                controls.prop(session, "capture")
+                controls.prop(session, "recall")
+                if session.capture or session.recall:
+                    controls.prop(session, "category")
+                if session.capture:
+                    controls.label(text="Stores tool arguments, checks, cost and timing")
+                if session.recall and session.mode == "AGENT":
+                    controls.label(text="Shares abstract strategies with the model")
+                if session.memory_key:
+                    controls.prop(session, "rating")
+                    controls.operator("agama.rate_experience")
+                if session.memory_status:
+                    controls.label(text=session.memory_status, translate=False)
                 controls.prop(session, "visual")
                 if session.visual:
                     controls.prop(session, "review_stage")
@@ -562,9 +656,21 @@ class AGAMA_PT_modeling(bpy.types.Panel):
                     box.label(text=line, translate=False)
 
 
-CLASSES = (*render_ui.CLASSES, game_ui.AGAMA_PG_game,game_ui.AGAMA_OT_game,game_ui.AGAMA_OT_cancel_game,game_ui.AGAMA_OT_copy_game,
-           AGAMA_PG_session, AGAMA_OT_generate, AGAMA_OT_request, AGAMA_OT_cancel,
-           AGAMA_OT_apply, AGAMA_OT_copy_quality, AGAMA_PT_modeling)
+CLASSES = (
+    *render_ui.CLASSES,
+    game_ui.AGAMA_PG_game,
+    game_ui.AGAMA_OT_game,
+    game_ui.AGAMA_OT_cancel_game,
+    game_ui.AGAMA_OT_copy_game,
+    AGAMA_PG_session,
+    AGAMA_OT_rate,
+    AGAMA_OT_generate,
+    AGAMA_OT_request,
+    AGAMA_OT_cancel,
+    AGAMA_OT_apply,
+    AGAMA_OT_copy_quality,
+    AGAMA_PT_modeling,
+)
 
 
 def register():

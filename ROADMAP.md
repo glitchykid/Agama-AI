@@ -28,10 +28,14 @@ Static prop preparation includes editable high/low meshes, measured simplificati
 
 Local presentation setup covers editable lighting, cameras, procedural finishes, licensed HDR environments, stills and turntables. The installed extension compares real previews and records measured changes. Artistic evaluation of arbitrary free-text subjects remains open. [Presentation workflow and limits](docs/render-ready.md)
 
+## Phase 08 · Experience Memory
+
+Private, owner-reviewed strategy retrieval uses PostgreSQL evidence, tool version checks and bounded deterministic search. Two held-out Blender dimensional briefs exercise measured transfer. Evaluate model-assisted transfer across more categories before introducing semantic indexing. [Acceptance and data lifecycle](docs/experience-memory.md)
+
 ## Later product milestones
 
 - Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.
-- Add authentication, durable accounting, tenant isolation and operational safeguards before considering a hosted beta.
+- Add hosted authentication, durable billing accounting, tenant-isolation testing at hosted scale and operational safeguards before considering a hosted beta.
 - Validate asset-specific game and rendering workflows with measured topology, UV, PBR, scale, export and visual criteria.
 - Add a truthful sales website, customer dashboard and subscription management after product, payment, legal and distribution decisions. Verify entitlement enforcement and sandbox billing flows before launch.
 - Evaluate opt-in retrieval of reviewed strategies against held-out tasks. Organic anatomy, characters, creatures and any model training require separate research and evaluation.

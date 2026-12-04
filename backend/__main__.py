@@ -1,4 +1,4 @@
-"""Start only the authenticated, single-user loopback development server."""
+"""Start only the authenticated loopback development server."""
 
 import argparse
 

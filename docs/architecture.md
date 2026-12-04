@@ -29,7 +29,7 @@ The wire decoder bounds bytes, commands, object counts, mesh input, modifier com
 
 ## Server-planned generation
 
-**Blender → loopback FastAPI → configured model → validated plan → Blender.** A session pairing token protects the single-developer listener. The server holds model credentials in its process environment. Both endpoints use the standalone, standard-library v1 and v2 validators. The extension validators' GPL-3.0-or-later notices also apply to the shared copies.
+**Blender → loopback FastAPI → configured model → validated plan → Blender.** Per-owner pairing credentials protect the local development listener. The server holds model credentials in its process environment. Both endpoints use the standalone, standard-library v1 and v2 validators. The extension validators' GPL-3.0-or-later notices also apply to the shared copies.
 
 The user explicitly submits the prompt and can opt into a numeric summary of the active mesh. The extension checks Blender online access before submitting. A fixed Python child process performs bounded HTTP outside Blender. It receives the pairing token over stdin, reads the request from a private temporary file, unlinks that file and writes a bounded result. A Blender timer observes completion. Closing the pipe signals cancellation. Blender rechecks the originating window, scene, mode and online-access state before applying each plan through an undoable operator.
 
@@ -60,6 +60,10 @@ The report includes job and object IDs, Blender name, type, location, rotation, 
 ## Render Ready
 
 The panel captures the output destination, quality budget and optional licensed environment when the user starts the job. It passes this intent to the existing bounded modeling task or takes a snapshot of a selected Agama asset immediately. Successful model validation starts a factory-profile Blender worker. Only the evaluated asset, finite settings and explicitly chosen HDRI cross that boundary. Both presentation and game preparation use the same offline worker launcher. The presentation worker owns its camera, shader graphs, animation, files and lights. It evaluates preview pixels locally, retains the better measured setup and renders the full-size output. The main process enforces the deadline and checks the source fingerprint before publishing. No backend schema change or hosted image transmission is required. [Workflow, preset storage and limits](render-ready.md)
+
+## Private experience storage
+
+The authenticated owner scopes v1 jobs, v2 tasks and PostgreSQL transactions. Per-task capture and recall are independent. The server archives issued batches and measured checkpoint outcomes in immutable episode evidence, and deduplicates abstract strategies within each owner. Database ratings carry revisions. Before the first planning call the server retrieves a bounded compatible selection. Only the abstract strategy enters the planner context. A dimensional planner uses measured unit extents to adapt scale to new targets. Earlier command batches retain no execution authority. Raw images are transient. [Memory lifecycle and benchmark](experience-memory.md)
 
 ## Licensing boundary
 

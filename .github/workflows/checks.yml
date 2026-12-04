@@ -30,3 +30,5 @@ jobs:
           tar -xf "$file"
       - name: Build, install and run Blender integration checks
         run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --planner demo --agent brief --game --render --blender "$RUNNER_TEMP/blender-4.5.16-linux-x64/blender"'
+      - name: Compare private PostgreSQL memory on held-out Blender tasks
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_memory.py --pg-bin "$(pg_config --bindir)" --blender "$RUNNER_TEMP/blender-4.5.16-linux-x64/blender"'

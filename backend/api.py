@@ -5,7 +5,6 @@ from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 import hashlib
-import hmac
 import time
 from typing import Annotated, Literal
 
@@ -17,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from contracts.v1.contract import PlanError, decode_json, parse_plan
 from .providers import AIProvider, ChatProvider, DemoProvider, ProviderError
 from .settings import Settings
+from .experience import Store
 from . import agent
 
 Count = Annotated[int, Field(ge=0, le=1_000_000)]
@@ -104,7 +104,8 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             return JSONResponse({"detail": "request_limit"}, 429)
         requests.append(now)
         auth = request.headers.get("authorization", "")
-        if not hmac.compare_digest(auth.encode(), ("Bearer " + cfg.token).encode()):
+        request.state.owner = cfg.principal(auth)
+        if request.state.owner is None:
             return JSONResponse({"detail": "pairing_required"}, 401)
         return await call_next(request)
 
@@ -179,15 +180,15 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             raise HTTPException(409, "provider_mode_mismatch")
         prune()
         digest = hashlib.sha256(spec.model_dump_json().encode()).digest()
-        key = spec.job_id
+        key = (request.state.owner, spec.job_id)
         if key in jobs:
             if jobs[key].digest != digest:
                 raise HTTPException(409, "job_conflict")
-            return jobs[key].snapshot(key, cfg)
+            return jobs[key].snapshot(spec.job_id, cfg)
         admit()
         job = jobs[key] = Job(digest)
         job.task = asyncio.create_task(generate(job, spec))
-        return job.snapshot(key, cfg)
+        return job.snapshot(spec.job_id, cfg)
 
     def lookup(key):
         prune()
@@ -196,16 +197,16 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
         return jobs[key]
 
     @app.get("/v1/jobs/{key}")
-    async def status(key: str):
-        return lookup(key).snapshot(key, cfg)
+    async def status(key: str, request: Request):
+        return lookup((request.state.owner, key)).snapshot(key, cfg)
 
     @app.delete("/v1/jobs/{key}")
-    async def cancel(key: str):
-        job = lookup(key)
+    async def cancel(key: str, request: Request):
+        job = lookup((request.state.owner, key))
         if job.state == "planning":
             job.state, job.finished = "cancelled", time.monotonic()
             job.task.cancel()
         return job.snapshot(key, cfg)
 
-    agent.install(app, cfg, agents, admit)
+    agent.install(app, cfg, agents, admit, Store(cfg.database_url) if cfg.database_url else None)
     return app

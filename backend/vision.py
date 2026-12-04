@@ -153,6 +153,8 @@ async def critique(job, provider, cfg, images, budget):
         )
     job.usage_known = False
     response = await provider.complete(GUIDE, parts)
+    if response.model_version:
+        job.reported_models.add(response.model_version)
     if response.input_tokens is None or response.output_tokens is None:
         raise PlanError("usage_missing", "Vision provider omitted usage")
     job.usage_known = True

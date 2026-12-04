@@ -14,6 +14,10 @@ Activate the environment with `.venv\Scripts\Activate.ps1` in PowerShell or `. .
 python -m pip install -r backend/requirements.txt
 ```
 
+## Private experience storage
+
+Configure PostgreSQL, a stable owner ID and individual pairing credentials to enable persistent private memory. Use the regular pairing flow below for jobs without memory. [Schema setup, records and erasure](../docs/experience-memory.md)
+
 ## Pair a local Blender session
 
 Create a random, temporary development pairing token. Only this token goes in the Blender panel. The upstream model key belongs in the server process environment. Launch Blender separately from the terminal that holds the upstream key.
@@ -97,7 +101,7 @@ Iterative clients can negotiate checkpoint assessment with `quality: true` on `P
 
 ## API v1
 
-The launcher binds to `127.0.0.1:8765`. Override the port with `python -m backend --port 8766` and set the same local port in Blender. Every endpoint requires `Authorization: Bearer <pairing token>`. The server checks the direct loopback peer and Host, rejects browser Origin and forwarding headers, disables proxy-header trust and has no CORS or public API docs. Run a single process for one developer.
+The launcher binds to `127.0.0.1:8765`. Override the port with `python -m backend --port 8766` and set the same local port in Blender. Every endpoint requires `Authorization: Bearer <pairing token>`. The server checks the direct loopback peer and Host, rejects browser Origin and forwarding headers, disables proxy-header trust and has no CORS or public API docs. Run a single process. Pairing credentials identify separate local owners.
 
 | Method and path | Behavior |
 | --- | --- |
@@ -116,5 +120,5 @@ Optional inspection sends the active mesh's base vertex, edge, polygon and trian
 - Per process, allow 6 new jobs and 300 HTTP requests per rolling minute, with 2 jobs planning concurrently. Requests exceeding limits return HTTP 429. Input bodies are capped at 8 KiB. The v1 plan limit is 64 KiB.
 - Each provider job has a 45-second deadline. Retry at most once on connect errors or HTTP 429. A read timeout or rejected plan ends the job. The Blender client makes at most two transport retries using the same job ID.
 - Job snapshots include provider-reported input/output tokens, server elapsed milliseconds and an estimate from the configured rates. Missing counters or prices remain unknown. Server demo usage is zero. Displayed costs exclude provider-specific discounts or surcharges. A provider may bill work already submitted when a request times out or is cancelled.
-- Job state lives in process memory. Lookup/submission prunes terminal jobs after five minutes. Restart discards jobs and accounting. This single-user service has no durable billing ledger or tenant isolation. Keep it on loopback.
+- Job state lives in process memory. Lookup/submission prunes terminal jobs after five minutes. Restart discards transient tasks. Consented experience and its usage record persist in PostgreSQL. Job lookups and the private library are owner-scoped. A billing ledger remains future work. Keep it on loopback.
 - A 401 from the local service means the pairing token is wrong. A provider credential error refers to the server's environment. A 409 mode mismatch means the Blender planner choice and server provider disagree. An invalid model plan leaves the scene untouched.

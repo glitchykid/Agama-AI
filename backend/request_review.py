@@ -35,6 +35,8 @@ async def check_request(job, provider, cfg, total_budget, followup_budget):
     job.calls += 1
     job.usage_known = False
     response = await provider.complete(GUIDE, content)
+    if response.model_version:
+        job.reported_models.add(response.model_version)
     require(
         None not in (response.input_tokens, response.output_tokens), "Missing review usage", "usage_missing"
     )

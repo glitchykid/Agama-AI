@@ -1,6 +1,10 @@
 """Development-only configuration, loaded by the server process."""
 
 from dataclasses import dataclass, field
+import hashlib
+import hmac
+import json
+import re
 import math
 import os
 from urllib.parse import urlsplit
@@ -16,14 +20,51 @@ class Settings:
     input_rate: float | None = None
     output_rate: float | None = None
 
+    database_url: str = field(default="", repr=False)
+    owner: str = "local"
+    pairings: dict = field(default_factory=dict, repr=False)
+
+    def principal(self, authorization):
+        credential = authorization.removeprefix("Bearer ")
+        if authorization == credential or not credential.isascii():
+            return None
+        if hmac.compare_digest(credential, self.token):
+            return self.owner
+        return self.pairings.get(hashlib.sha256(credential.encode()).hexdigest())
+
     @classmethod
     def from_env(cls):
         token = os.getenv("AGAMA_DEV_TOKEN", "")
         if not (32 <= len(token) <= 128 and token.isascii() and token.isalnum()):
             raise ValueError("Set AGAMA_DEV_TOKEN to 32–128 random ASCII letters or digits")
+        dsn = os.getenv("AGAMA_DATABASE_URL", "")
+        owner = os.getenv("AGAMA_MEMORY_OWNER", "" if dsn else "local")
+        others = json.loads(os.getenv("AGAMA_EXTRA_PAIRINGS", "{}"))
+        if (
+            not isinstance(others, dict)
+            or len(others) > 32
+            or owner in others
+            or not all(re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", name) for name in (owner, *others))
+        ):
+            raise ValueError("Configure unique stable server-side owner IDs")
+        pairings = {}
+        for name, secret in others.items():
+            if (
+                not isinstance(secret, str)
+                or not 32 <= len(secret) <= 128
+                or not secret.isascii()
+                or not secret.isalnum()
+                or secret == token
+            ):
+                raise ValueError("Invalid additional pairing credential")
+            digest = hashlib.sha256(secret.encode()).hexdigest()
+            if digest in pairings:
+                raise ValueError("Pairing credentials must be unique")
+            pairings[digest] = name
+        memory = dict(database_url=dsn, owner=owner, pairings=pairings)
         provider = os.getenv("AGAMA_PROVIDER", "demo")
         if provider == "demo":
-            return cls(token, provider, "contract-fixture")
+            return cls(token, provider, "contract-fixture", **memory)
         if provider not in ("openai", "compatible"):
             raise ValueError("AGAMA_PROVIDER must be demo, openai or compatible")
         model = os.getenv("AGAMA_MODEL", "").strip()
@@ -49,5 +90,13 @@ class Settings:
                 raise ValueError(f"Invalid rate in {name}")
             return rate
 
-        return cls(token, provider, model, base, key, price("AGAMA_INPUT_USD_PER_M"),
-                   price("AGAMA_OUTPUT_USD_PER_M"))
+        return cls(
+            token,
+            provider,
+            model,
+            base,
+            key,
+            price("AGAMA_INPUT_USD_PER_M"),
+            price("AGAMA_OUTPUT_USD_PER_M"),
+            **memory,
+        )

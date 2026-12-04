@@ -22,7 +22,8 @@ from contracts.v2.agent_contract import (
 from .providers import ProviderError
 from .task_planner import decide
 from .request_review import check_request
-from . import vision
+from . import vision, memory_api
+from .experience import checkpoint
 from contracts.v2 import quality
 
 MAX_ESTIMATED_USD = 0.20
@@ -66,6 +67,14 @@ class AgentTask:
     request_check: str = "pending"
     request_evidence: str = ""
     checked_revision: int = -1
+    category: str = ""
+    recall: bool = False
+    capture: bool = False
+    archived: bool = False
+    reported_models: set = field(default_factory=set)
+    strategies: list = field(default_factory=list)
+    sources: list = field(default_factory=list)
+    trace: list = field(default_factory=list)
 
     def stop(self, state, error=None):
         self.state, self.finished, self.error = state, time.monotonic(), error
@@ -74,6 +83,9 @@ class AgentTask:
     def snapshot(self, key, cfg):
         return {
             "version": 2,
+            **(
+                {"memory": {"sources": len(self.sources), "archived": self.archived}} if self.category else {}
+            ),
             **(
                 {
                     "assessment": {
@@ -105,6 +117,7 @@ class AgentTask:
 
     def context(self):
         return {
+            **({"reviewed_strategies": self.strategies} if self.strategies else {}),
             "prompt": self.prompt,
             "initial": self.initial,
             "editing": self.editing,
@@ -140,10 +153,21 @@ async def advance(job, provider, cfg, images=None):
                 remaining = MAX_ESTIMATED_USD - job.usd
                 if followup:
                     remaining = min(remaining, MAX_FOLLOWUP_USD - job.followup_usd)
-                reply = await decide(provider, cfg, state, remaining)
+                # Cancellation or a network error during a paid call can leave charges unknown.
+                if cfg.provider != "demo":
+                    job.usage_known = False
+                try:
+                    reply = await decide(provider, cfg, state, remaining)
+                except PlanError:
+                    # Local admission checks reject the call before the adapter sends it.
+                    job.usage_known = True
+                    raise
+                if reply.model_version:
+                    job.reported_models.add(reply.model_version)
                 if reply.input_tokens is None or reply.output_tokens is None:
                     job.usage_known = False
                     raise PlanError("usage_missing", "Provider usage required for budget enforcement")
+                job.usage_known = True
                 job.input_tokens += reply.input_tokens
                 job.output_tokens += reply.output_tokens
                 spent = (
@@ -296,7 +320,15 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).digest()
 
 
-def install(app, cfg, tasks, admit):
+def install(app, cfg, tasks, admit, store=None):
+    library = memory_api.Library(store)
+    library.install(app, tasks, body)
+
+    async def deliver(job, owner, key):
+        if job.capture and job.finished is not None and not job.archived:
+            await library.archive(owner, key, job, cfg)
+        return job.snapshot(key, cfg)
+
     def lookup(key):
         if key not in tasks:
             raise HTTPException(404, "unknown_job")
@@ -307,9 +339,38 @@ def install(app, cfg, tasks, admit):
             job.stop("failed", "task_timeout")
         return job
 
-    def schedule(job, images=None):
+    def schedule(job, owner, key, images=None):
+        async def plan():
+            if job.category and job.calls == 0:
+                async with library.lock:
+                    try:
+                        if job.capture and await library.call("has_task", owner, key):
+                            job.capture = False
+                            job.stop("failed", "archived_task")
+                            return
+                        shapes = sorted(set(re.findall(r"\b(cube|cylinder)s?\b", job.prompt.lower())))
+                        hits = (
+                            await library.call(
+                                "recall", owner, job.category, cfg, job.editing, job.triangle_budget, shapes
+                            )
+                            if job.recall
+                            else []
+                        )
+                    except HTTPException:
+                        job.stop("failed", "memory_unavailable")
+                        return
+                    job.sources = [hit["source"] for hit in hits]
+                    job.strategies = [hit["strategy"] for hit in hits]
+            await advance(job, app.state.provider, cfg, images)
+            if job.capture and job.finished is not None:
+                try:
+                    await library.archive(owner, key, job, cfg)
+                except HTTPException:
+                    # The next authenticated poll retries publication and reports database errors.
+                    pass
+
         job.state = "planning"
-        job.task = asyncio.create_task(advance(job, app.state.provider, cfg, images))
+        job.task = asyncio.create_task(plan())
 
     @app.post("/v2/tasks", status_code=202)
     async def start(request: Request):
@@ -318,6 +379,13 @@ def install(app, cfg, tasks, admit):
             review = data.get("review_requested", False) if type(data) is dict else False
             require(type(review) is bool, "Invalid review consent")
             extra = set()
+            memory = {}
+            if type(data) is dict and "memory" in data:
+                extra.add("memory")
+                memory = memory_api.consent(data["memory"])
+                require(data.get("quality") is True, "Memory requires quality measurements")
+                if not store:
+                    raise HTTPException(503, "memory_unavailable")
             if type(data) is dict and "triangle_budget" in data:
                 extra.add("triangle_budget")
                 integer(4, 24000)(data["triangle_budget"])
@@ -347,30 +415,37 @@ def install(app, cfg, tasks, admit):
         if data["mode"] != ("brief" if cfg.provider == "demo" else "agent"):
             raise HTTPException(409, "provider_mode_mismatch")
         fingerprint = digest(data)
-        if key in tasks:
-            job = lookup(key)
+        owner = request.state.owner
+        task_key = (owner, key)
+        if task_key in tasks:
+            job = lookup(task_key)
             if job.digest != fingerprint:
                 raise HTTPException(409, "job_conflict")
         else:
             admit()
-            job = tasks[key] = AgentTask(
+            job = tasks[task_key] = AgentTask(
                 fingerprint,
                 data["prompt"],
                 data["observation"],
                 data["editing"],
                 data["observation"],
+                category=memory.get("category", ""),
+                capture=memory.get("capture", False),
+                recall=memory.get("recall", False),
                 review_requested=review,
                 review_stage=stage,
                 quality_requested=data.get("quality", False),
                 triangle_budget=data.get("triangle_budget"),
             )
-            schedule(job)
-        return job.snapshot(key, cfg)
+            schedule(job, owner, key)
+        return await deliver(job, owner, key)
 
     @app.post("/v2/tasks/{key}/feedback", status_code=202)
     async def feedback(key: str, request: Request):
-        job = lookup(key)
+        owner = request.state.owner
+        job = lookup((owner, key))
         data = await body(request, vision.LIMIT if job.review_requested else MAX_MESSAGE)
+        job = lookup((owner, key))
         try:
             visual = type(data) is dict and "images" in data
             has_fit = type(data) is dict and "reference_iou" in data
@@ -405,7 +480,7 @@ def install(app, cfg, tasks, admit):
             raise HTTPException(422, "invalid_feedback") from None
         fingerprint = digest(data)
         if fingerprint == job.last_ack:
-            return job.snapshot(key, cfg)
+            return await deliver(job, owner, key)
         if job.state != "awaiting_blender" or job.revision != data["revision"]:
             raise HTTPException(409, "stale_checkpoint")
         action = job.decision
@@ -448,6 +523,8 @@ def install(app, cfg, tasks, admit):
                 )
                 if regression:
                     raise HTTPException(409, "checkpoint_quality_rejected")
+        if job.capture:
+            job.trace.append(checkpoint(job, action, data["observation"], error))
         job.last_ack = fingerprint
         job.fit = data.get("reference_iou", job.fit)
         job.last_commands, job.last_error = action["commands"], error
@@ -467,18 +544,20 @@ def install(app, cfg, tasks, admit):
         executions = [h for h in job.history if "applied" in h]
         if error and len(executions) >= 2 and executions[-2]["applied"] is False:
             job.stop("failed", "no_progress")
-            return job.snapshot(key, cfg)
-        schedule(job, images)
-        return job.snapshot(key, cfg)
+            return await deliver(job, owner, key)
+        schedule(job, owner, key, images)
+        return await deliver(job, owner, key)
 
     @app.get("/v2/tasks/{key}")
-    async def status(key: str):
-        return lookup(key).snapshot(key, cfg)
+    async def status(key: str, request: Request):
+        owner = request.state.owner
+        return await deliver(lookup((owner, key)), owner, key)
 
     @app.delete("/v2/tasks/{key}")
-    async def cancel(key: str):
-        job = lookup(key)
+    async def cancel(key: str, request: Request):
+        owner = request.state.owner
+        job = lookup((owner, key))
         if job.finished is None:
             job.stop("cancelled")
             job.task.cancel()
-        return job.snapshot(key, cfg)
+        return await deliver(job, owner, key)
