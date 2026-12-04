@@ -10,6 +10,8 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
+**Phase 17 / real AI quality audit.** The integrated branch contains all sixteen earlier phases. Seventeen independent briefs, six-view Blender evidence collection, an offline HTML comparison and artist review are available. No catalog task has a verified live AI result yet. [Capability audit](docs/quality-audit.md) · [Run the benchmark](docs/modeling-benchmark.md) · [Quality priorities](docs/quality-roadmap.md)
+
 **Phase 16 / offline fine-tuning research.** A private dataset builder, paired repair-policy benchmark, bounded LoRA worker and shadow registry are available. Four replayed technical repairs were already solved by existing tools. The approved training corpus currently contains zero examples. [Reproduce the decision and experiment](docs/neural-fine-tuning.md)
 
 **Phase 15 / 1.1.0-rc.1 organic modeling study.** Build, pose and inspect editable organic models in Blender. Four independent tests measure form, proportions, facial relief and wing coverage. [Organic Modeling workflow, benchmarks and provenance](docs/organic-modeling.md)

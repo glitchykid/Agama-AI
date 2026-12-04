@@ -79,7 +79,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/agama-venv"
           "$RUNNER_TEMP/agama-venv/bin/pip" install --only-binary=:all: -r backend/requirements.txt ruff==0.14.6
-          "$RUNNER_TEMP/agama-venv/bin/ruff" check addon backend contracts scripts tests research/tuning
+          "$RUNNER_TEMP/agama-venv/bin/ruff" check addon backend contracts scripts tests research
           "$RUNNER_TEMP/agama-venv/bin/python" -m unittest discover -s tests -p 'test_*.py' -v
       - name: Check locked license inventory and current vulnerability advisories
         run: |
@@ -101,7 +101,7 @@ jobs:
         env:
           AGAMA_PRIVATE_BETA: "1"
           AGAMA_DATABASE_URL: postgresql://unused.invalid/example
-        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --organic --upgrade --planner demo --agent brief --game --render --blender "$AGAMA_CI_BLENDER"'
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --benchmark-smoke --organic --upgrade --planner demo --agent brief --game --render --blender "$AGAMA_CI_BLENDER"'
       - name: Audit repair controls and verify the empty training ledger
         run: |
           "$RUNNER_TEMP/agama-venv/bin/python" -m research.tuning audit dist/repair-probes.json

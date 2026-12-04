@@ -12,7 +12,7 @@ import time
 
 
 @contextmanager
-def planning_server(mode):
+def planning_server(mode, *, module="backend", overrides=None):
     if mode is None:
         yield {}
         return
@@ -22,6 +22,7 @@ def planning_server(mode):
     if env.get("AGAMA_TEST_PRIVATE_DB") != "1":
         for key in ("AGAMA_DATABASE_URL", "AGAMA_MEMORY_OWNER", "AGAMA_EXTRA_PAIRINGS"):
             env.pop(key, None)
+    env.update(overrides or {})
     if mode == "live" and env.get("AGAMA_PROVIDER") not in ("openai", "compatible"):
         raise ValueError("Live check requires an explicitly configured openai or compatible provider")
     if mode == "demo":
@@ -32,7 +33,7 @@ def planning_server(mode):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     root = Path(__file__).resolve().parents[1]
-    server = subprocess.Popen([sys.executable, "-m", "backend", "--port", str(port)], cwd=root, env=env,
+    server = subprocess.Popen([sys.executable, "-m", module, "--port", str(port)], cwd=root, env=env,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     try:
         until = time.monotonic() + 15

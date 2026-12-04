@@ -30,6 +30,7 @@ def check(
     skills=False,
     upgrade=False,
     organic=False,
+    benchmark_smoke=False,
 ):
     executable = shutil.which(blender)
     if not executable:
@@ -70,6 +71,19 @@ def check(
         run("-c", "extension", "validate", archive)
         run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
         run("--python-exit-code", "1", "--python", ROOT / "tests/blender_smoke.py")
+        if benchmark_smoke:
+            run("--python-exit-code", "1", "--python", ROOT / "tests/blender_benchmark.py", timeout=180)
+            trace = temp / "denial-events.jsonl"
+            with planning_server("live", module="research.modeling.server", overrides={
+                "AGAMA_PROVIDER": "compatible", "AGAMA_MODEL": "denial-only", "AGAMA_BASE_URL": "http://127.0.0.1:9/v1",
+                "AGAMA_INPUT_USD_PER_M": "1", "AGAMA_OUTPUT_USD_PER_M": "1", "AGAMA_PROVIDER_KEY": "",
+                "AGAMA_BENCH_CAP": "0", "AGAMA_BENCH_TRACE": str(trace), "AGAMA_DATABASE_URL": "",
+                "AGAMA_MEMORY_OWNER": "benchmark", "AGAMA_EXTRA_PAIRINGS": "{}",
+            }) as local:
+                run("--python-exit-code", "1", "--python", ROOT / "tests/blender_benchmark_denial.py",
+                    online=True, timeout=180, overrides=local)
+            if trace.exists() and trace.stat().st_size:
+                raise AssertionError("Budget denial reached the provider")
         if organic:
             run("--python-exit-code", "1", "--python", ROOT / "tests/blender_organic.py")
             for name in ("organic-benchmark.json", "organic-glider.blend", "organic-studies.png"):
@@ -194,6 +208,7 @@ if __name__ == "__main__":
     parser.add_argument("--vision", action="store_true", help="Include a synthetic PNG in the first live agent task")
     parser.add_argument("--organic", action="store_true", help="Measure anatomy, contour, topology and posed cages")
     parser.add_argument("--upgrade", action="store_true", help="Upgrade the previous beta, roll back, and reopen candidate-created work")
+    parser.add_argument("--benchmark-smoke", action="store_true", help="Calibrate independent evidence capture")
     args = parser.parse_args()
     if args.vision and args.agent != "live":
         parser.error("--vision requires --agent live")
@@ -212,4 +227,5 @@ if __name__ == "__main__":
         args.skills,
         args.upgrade,
         args.organic,
+        args.benchmark_smoke,
     )

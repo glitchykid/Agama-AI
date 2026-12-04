@@ -73,3 +73,7 @@ Four local benchmarks measure contour, canine landmark ratio, humanoid facial re
 ## Phase 16 / Neural fine-tuning research
 
 The weight-change hypothesis remains unproven. A research-only worker compares rules, retrieval, base prompts and LoRA on independently reviewed repair checkpoints. The next gate requires authorized families across train, validation and fresh held-out tests, followed by blinded Blender replay. [Experiment protocol](docs/neural-fine-tuning.md)
+
+## Phase 17 / Real AI evaluation and quality audit
+
+The integrated source and evidence were audited. Seventeen briefs across five levels have independent technical and artistic rubrics. A budgeted real-model trial saves editable geometry, six rendered views, usage, operations and quality evidence. The next gate is an approved live comparison with independent artist review. [Audit](docs/quality-audit.md) · [Benchmark](docs/modeling-benchmark.md) · [Quality roadmap](docs/quality-roadmap.md)
