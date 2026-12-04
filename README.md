@@ -10,7 +10,9 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**Phase 09 · pre-alpha, version 0.9.0.** The private skill registry mines typed tool sequences from separately authorized tasks. Developers can test, approve, optimize and roll back revisions. The agent can compose published skills in a new model. [Skill evolution and acceptance tests](docs/skill-evolution.md)
+**Phase 10 · commercial website in development.** The English Next.js site has nine public pages with verified Blender artwork. Pricing and hosted accounts are pending. Two legal review pages remain private to a developer checkout. [Run the website and its browser checks](web/README.md)
+
+**Extension v0.9.0 · pre-alpha.** The private skill registry mines typed tool sequences from separately authorized tasks. Developers can test, approve, optimize and roll back revisions. The agent can compose published skills in a new model. [Skill evolution and acceptance tests](docs/skill-evolution.md)
 
 Experience Memory stores opt-in modeling evidence in PostgreSQL. The agent can consult the owner's reviewed strategies before planning a related task. On two held-out dimensional briefs, reuse reduced planning from four calls to three with zero outstanding geometric checks. [Setup, privacy controls and comparison](docs/experience-memory.md)
 
@@ -95,6 +97,7 @@ Phase 03 background and windowed tests ran on Windows x64 with Blender 4.5.16 LT
 | Path | Contents |
 | --- | --- |
 | `addon/agama_ai/` | Installable extension source, manifest, tool contract, provider, inspector and component license |
+| `web/` | English Next.js product site, source download instructions, real showcase and browser checks |
 | `backend/` | Loopback FastAPI service, asynchronous provider adapters, job lifecycle, server configuration and setup guide |
 | `contracts/v1/` | Wire format reference and executable example |
 | `contracts/v2/` | Agent decision and observation validation, planning reference and acceptance criteria |

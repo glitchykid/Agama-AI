@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+.private/
+.playwright/
+test-results/
+*.tsbuildinfo
+next-env.d.ts
+.pnpm-store/

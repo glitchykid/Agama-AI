@@ -80,3 +80,4 @@ Canonical repository: `https://github.com/glitchykid/Agama-AI.git` (`origin`). D
 - Run `--render` for Render Ready changes and `--render --eevee` on a graphics-capable machine. Verify the retained preview measurements, saved scene, image sequence and cancellation through the installed extension.
 - For experience changes run `scripts/check_memory.py` against disposable PostgreSQL and Blender as documented. Preserve per-task consent, paired-owner isolation, the review gate and held-out comparison.
 - For skill changes run the Linux `scripts/check_memory.py --skills` suite documented in docs/skill-evolution.md. Only isolated Blender evidence and explicit operator review may activate a private revision.
+- For website changes run the build, type, formatting and browser checks in web/README.md. Link product claims to verified evidence and keep private legal working files outside Git, public routes and the web export.

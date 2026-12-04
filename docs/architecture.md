@@ -80,3 +80,7 @@ The extension manifest identifies GPL-3.0-or-later. The ZIP contains its complet
 ## Skill publication boundary
 
 The server resolves per-owner immutable skill revisions to ordinary v2 tools before dispatch. Discovery, isolated Blender experiments and developer promotion live outside the planner API. Transactional PostgreSQL state binds the approved recipe to its source tasks, runtime fingerprint, baseline and evaluation. Source withdrawal removes dependent revisions. [Lifecycle and verification](skill-evolution.md)
+
+## Commercial website
+
+Next.js App Router and TypeScript pre-render the English product pages in the web directory. Static hosting keeps public browsing independent of Blender, backend availability and user data. A shared layout and typed navigation action provide an entry point for future account integration. Owner-approved origins control indexing. Legal drafts are local files outside the route tree, source control and static export. [Website guide](../web/README.md)

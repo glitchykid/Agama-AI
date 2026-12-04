@@ -36,12 +36,16 @@ Private, owner-reviewed strategy retrieval uses PostgreSQL evidence, tool versio
 
 Private declarative skill discovery, bounded composition, isolated Blender comparison, explicit promotion and rollback cover short primitive-based sequences. Broader skill families and paid-model selection require held-out evidence. [Skill workflow](docs/skill-evolution.md)
 
+## Phase 10 · Commercial website
+
+The static English product site presents actual Blender work, technical guides and the verified source build. Pricing, billing, accounts, legal publication and production hosting remain pending. [Website workflows and private review](web/README.md)
+
 ## Later product milestones
 
 - Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.
 - Add hosted authentication, durable billing accounting, tenant-isolation testing at hosted scale and operational safeguards before considering a hosted beta.
 - Validate asset-specific game and rendering workflows with measured topology, UV, PBR, scale, export and visual criteria.
-- Add a truthful sales website, customer dashboard and subscription management after product, payment, legal and distribution decisions. Verify entitlement enforcement and sandbox billing flows before launch.
+- Integrate the customer dashboard and subscription management after product, payment, legal and distribution decisions. Verify entitlement enforcement and sandbox billing flows before launch.
 - Evaluate opt-in retrieval of reviewed strategies against held-out tasks. Organic anatomy, characters, creatures and any model training require separate research and evaluation.
 
 No dates, prices, paid providers or production deployments have been selected.
