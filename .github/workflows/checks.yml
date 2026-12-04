@@ -54,8 +54,18 @@ jobs:
           mount="$RUNNER_TEMP/blender-volume"
           mkdir "$mount"
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$RUNNER_TEMP/$file"
-          trap 'hdiutil detach "$mount"' EXIT
-          python3 scripts/check_blender.py --upgrade --blender "$mount/Blender.app/Contents/MacOS/Blender"
+          detach_installer() {
+            for attempt in 1 2 3 4 5; do
+              if hdiutil detach "$mount"; then return 0; fi
+              sleep 2
+            done
+            return 1
+          }
+          trap detach_installer EXIT
+          ditto "$mount/Blender.app" "$RUNNER_TEMP/Blender.app"
+          detach_installer
+          trap - EXIT
+          python3 scripts/check_blender.py --upgrade --blender "$RUNNER_TEMP/Blender.app/Contents/MacOS/Blender"
           python3 scripts/release_receipt.py
   verify:
     runs-on: ubuntu-24.04
