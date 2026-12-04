@@ -45,6 +45,20 @@ def scene_snapshot(obj):
 
 
 def run_tests():
+    from tempfile import TemporaryDirectory
+
+    worker = importlib.import_module(PACKAGE + ".offline_worker")
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        assert worker.progress_message(folder) is None
+        worker.stage(folder, "Preparing")
+        with patch.object(Path, "replace", side_effect=PermissionError):
+            worker.stage(folder, "Preview")
+        assert worker.progress_message(folder) == "Preparing"
+        with patch.object(Path, "read_text", side_effect=PermissionError):
+            assert worker.progress_message(folder) is None
+        worker.stage(folder, "Rendering")
+        assert worker.progress_message(folder) == "Rendering"
     assert set(modeling.HANDLERS) == set(contract.TOOLS)
     panel = bpy.types.AGAMA_PT_modeling
     assert (panel.bl_space_type, panel.bl_region_type, panel.bl_category) == ("VIEW_3D", "UI", "Agama AI")

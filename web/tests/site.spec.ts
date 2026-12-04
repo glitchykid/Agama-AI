@@ -138,3 +138,22 @@ test("legal drafts and account actions stay outside the public site", async ({
   ])
     expect((await request.get(path)).status(), path).toBe(404);
 });
+
+test("the static export includes upstream runtime and font notices", async ({
+  request,
+}) => {
+  const licenses = await request.get("/licenses/javascript.txt");
+  expect(licenses.ok()).toBe(true);
+  const text = await licenses.text();
+  for (const name of [
+    "next ",
+    "react ",
+    "react-dom ",
+    "scheduler ",
+    "Copyright",
+  ]) {
+    expect(text).toContain(name);
+  }
+  const font = await request.get("/licenses/space-grotesk.txt");
+  expect(await font.text()).toContain("SIL OPEN FONT LICENSE");
+});

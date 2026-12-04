@@ -1,4 +1,4 @@
-"""Run twice, before and after installing the update in the same isolated user profile."""
+"""Check upgrade and downgrade in the same isolated user profile."""
 
 import importlib
 import json
@@ -31,7 +31,12 @@ def signature():
     }
 
 
-if not scene.exists():
+if os.environ.get("AGAMA_CHECK_ROLLBACK"):
+    bpy.ops.wm.open_mainfile(filepath=str(Path.cwd() / "candidate.blend"))
+    assert json.loads(json.dumps(signature())) == json.loads(Path("candidate-scene.json").read_text())
+    assert bpy.ops.agama.generate() == {"FINISHED"} and len(signature()) == 13
+    print("ROLLBACK PASSED", version, flush=True)
+elif not scene.exists():
     bpy.data.objects["Cube"].name = "Participant work"
     assert bpy.ops.agama.generate() == {"FINISHED"}
     assert len(signature()) == 5
@@ -41,4 +46,6 @@ else:
     bpy.ops.wm.open_mainfile(filepath=str(scene))
     assert json.loads(json.dumps(signature())) == json.loads(proof.read_text())
     assert bpy.ops.agama.generate() == {"FINISHED"} and len(signature()) == 9
+    Path("candidate-scene.json").write_text(json.dumps(signature()))
+    bpy.ops.wm.save_as_mainfile(filepath=str(Path.cwd() / "candidate.blend"))
     print("UPGRADE PASSED", version, flush=True)

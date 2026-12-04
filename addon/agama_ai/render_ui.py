@@ -14,7 +14,7 @@ from bpy.app.translations import pgettext_iface as iface
 from .agent_engine import root_for
 from .contract import require
 from .asset_snapshot import snapshot
-from .offline_worker import launch, Task
+from .offline_worker import launch, progress_message, Task
 from .render_config import (
     FINISHES,
     PRESET_KEYS,
@@ -131,8 +131,8 @@ def poll():
         )
         require(bpy.context.scene.session_uid == job.scene_id, "Active scene changed")
         if job.process.poll() is None:
-            if (work / "progress").is_file():
-                s.status = iface((work / "progress").read_text(encoding="utf-8"))
+            if message := progress_message(work):
+                s.status = iface(message)
             refresh()
             return 0.25
         require(

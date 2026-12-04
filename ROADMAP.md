@@ -52,6 +52,10 @@ Verified accounts can use local test checkout and a monthly billing portal. The 
 
 Invite-only admission, optional diagnostics, private feedback, a database restore drill and installed-extension upgrade checks support a supervised pilot. Participant recruitment, live-provider benchmarking and independent recovery remain pending. [Operator guide and proposed release gates](docs/private-beta.md)
 
+## Phase 14 · Internal release candidate
+
+The 1.0.0-rc.1 qualification process covers reproducible packaging, dependency declarations, installation, downgrade and a restored-service rollback rehearsal. Commercial promotion requires the evidence and approvals in the [release decision record](docs/release-audit.md).
+
 ## Later product milestones
 
 - Evaluate generated static props against held-out prompts and geometric acceptance criteria. Record model choice, target accuracy, failed steps and per-task cost. Measure the contribution of visual feedback on held-out objects.

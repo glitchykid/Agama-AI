@@ -11,6 +11,7 @@ import tomllib
 import zipfile
 
 from planner_check import planning_server
+from release_package import BETA_COMMIT, canonicalize, checksum_line
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "addon" / "agama_ai"
@@ -60,30 +61,34 @@ def check(
             "Path(os.environ['BLENDER_USER_' + k]).resolve() "
             "for k in ('CONFIG', 'EXTENSIONS', 'SCRIPTS'))")
         run("-c", "extension", "build", "--source-dir", SOURCE, "--output-filepath", archive)
+        digest = canonicalize(archive, SOURCE, manifest["build"]["paths"])
+        checksum = checksum_line(archive, digest)
+        pin = ROOT / "release" / (filename + ".sha256")
+        if pin.read_text(encoding="ascii") != checksum:
+            raise RuntimeError("Release checksum differs from the reviewed package")
         run("-c", "extension", "validate", archive)
-        with zipfile.ZipFile(archive) as package:
-            expected = set(manifest["build"]["paths"]) | {"blender_manifest.toml"}
-            if set(package.namelist()) != expected or package.testzip():
-                raise RuntimeError("Unexpected ZIP contents or CRC failure")
+        run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
+        run("--python-exit-code", "1", "--python", ROOT / "tests/blender_smoke.py")
         if upgrade:
-            # Use the immutable Phase 12 source. It must exist in the local Git object store.
-            baseline = "831d6aea29fc1add068db79f6117cae7b0eb430252518305bff5bf8f53f92ab4"
+            # Use the immutable last beta from the local Git object store.
             old_source = temp / "old-source"
-            old_zip = temp / "agama_ai-0.12.0.zip"
+            old_zip = temp / "agama_ai-0.13.0.zip"
             git_zip = temp / "baseline-source.zip"
-            subprocess.run(["git", "archive", "--format=zip", "-o", git_zip, baseline + ":addon/agama_ai"],
+            subprocess.run(["git", "archive", "--format=zip", "-o", git_zip, BETA_COMMIT + ":addon/agama_ai"],
                            cwd=ROOT, check=True)
             with zipfile.ZipFile(git_zip) as source:
                 source.extractall(old_source)
             run("-c", "extension", "build", "--source-dir", old_source, "--output-filepath", old_zip)
             run("-c", "extension", "install-file", "--repo", "user_default", "--enable", old_zip)
             run("--python-exit-code", "1", "--python", ROOT / "tests/blender_upgrade.py",
-                overrides={"AGAMA_CHECK_VERSION": "0.12.0"})
-        run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
-        if upgrade:
+                overrides={"AGAMA_CHECK_VERSION": "0.13.0"})
+            run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
             run("--python-exit-code", "1", "--python", ROOT / "tests/blender_upgrade.py",
                 overrides={"AGAMA_CHECK_VERSION": manifest["version"]})
-        run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_smoke.py")
+            run("-c", "extension", "install-file", "--repo", "user_default", "--enable", old_zip)
+            run("--python-exit-code", "1", "--python", ROOT / "tests/blender_upgrade.py",
+                overrides={"AGAMA_CHECK_VERSION": "0.13.0", "AGAMA_CHECK_ROLLBACK": "1"})
+            run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
         if "AGAMA_TEST_APPROVAL_FILE" in os.environ and os.getenv("AGAMA_TEST_PRIVATE_DB") == "1":
             run("--python-exit-code", "1", "--python", ROOT / "tests/blender_account.py", online=True,
                 overrides={k: os.environ[k] for k in ("AGAMA_TEST_APPROVAL_FILE", "AGAMA_ACCOUNT_PORT", "AGAMA_TEST_METERED")})
@@ -163,6 +168,7 @@ def check(
                     env.update(repair_pairing)
                     run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_quality.py", online=True)
         shutil.copyfile(archive, ROOT / "dist" / filename)
+        shutil.copyfile(pin, ROOT / "dist" / pin.name)
     print(f"Verified package: {ROOT / 'dist' / filename}")
 
 
@@ -180,7 +186,7 @@ if __name__ == "__main__":
     parser.add_argument("--agent", choices=("brief", "live"),
                         help="Exercise iterative creation and refinement. Live submits four potentially billable tasks")
     parser.add_argument("--vision", action="store_true", help="Include a synthetic PNG in the first live agent task")
-    parser.add_argument("--upgrade", action="store_true", help="Upgrade an installed Phase 12 ZIP and reopen its scene")
+    parser.add_argument("--upgrade", action="store_true", help="Upgrade the previous beta, roll back, and reopen candidate-created work")
     args = parser.parse_args()
     if args.vision and args.agent != "live":
         parser.error("--vision requires --agent live")

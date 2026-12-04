@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "agama_ai"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 name = "Agama AI"
 tagline = "Plan editable props with a local AI backend and Blender tools"
 maintainer = "Agama AI"

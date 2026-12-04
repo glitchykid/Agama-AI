@@ -84,4 +84,17 @@ class Task:
 def stage(folder, message):
     tmp = folder / "progress.tmp"
     tmp.write_text(message, encoding="utf-8")
-    tmp.replace(folder / "progress")
+    destination = folder / "progress"
+    try:
+        tmp.replace(destination)
+    except PermissionError:
+        # A Windows reader may briefly hold the previous complete status open.
+        if not destination.is_file():
+            raise
+
+
+def progress_message(folder):
+    try:
+        return (folder / "progress").read_text(encoding="utf-8")
+    except (FileNotFoundError, PermissionError):
+        return None

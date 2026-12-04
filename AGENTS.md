@@ -89,3 +89,8 @@ Canonical repository: `https://github.com/glitchykid/Agama-AI.git` (`origin`). D
 - Run the account acceptance suite in a disposable PostgreSQL cluster after changing login, device grants, usage history or deletion. The account guide describes the installed Blender check and optional browser UI path. Keep credentials out of Blender files, subprocess arguments, test logs and generated artifacts.
 
 - Run the disposable PostgreSQL suite with `--billing` for subscription, inference metering or webhook changes. Use `--accounts --billing` with Blender for the installed client and browser paths. Keep public prices separate from sandbox fixtures. Never use live payment credentials in these checks.
+
+
+## Release candidates
+
+Use the exact reviewed source inventory and checksum for distributable RC bytes. Rehearse update and downgrade with the last beta in the local Git history. The release receipt describes an internal build; CI does not publish it. Changes to the candidate process should follow the build and restore checks in [release operations](docs/release-operations.md).

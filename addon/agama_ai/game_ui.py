@@ -13,7 +13,7 @@ from bpy.app.translations import pgettext_iface as iface
 from .agent_engine import root_for
 from .asset_snapshot import snapshot
 from .contract import require
-from .offline_worker import launch, Task
+from .offline_worker import launch, progress_message, Task
 
 
 active = None
@@ -38,9 +38,8 @@ def poll():
         require(time.monotonic() - job.started < 300, "Game preparation exceeded five minutes")
         require(bpy.context.scene.session_uid == job.scene_id, "Active scene changed")
         if job.process.poll() is None:
-            progress = folder / "progress"
-            if progress.exists():
-                settings.status = iface(progress.read_text(encoding="utf-8"))
+            if message := progress_message(folder):
+                settings.status = iface(message)
             waiting = True
             return 0.2
         result = folder / "result.json"

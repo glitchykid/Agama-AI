@@ -56,6 +56,7 @@ jobs:
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$RUNNER_TEMP/$file"
           trap 'hdiutil detach "$mount"' EXIT
           python3 scripts/check_blender.py --upgrade --blender "$mount/Blender.app/Contents/MacOS/Blender"
+          python3 scripts/release_receipt.py
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -70,6 +71,10 @@ jobs:
           "$RUNNER_TEMP/agama-venv/bin/pip" install --only-binary=:all: -r backend/requirements.txt ruff==0.14.6
           "$RUNNER_TEMP/agama-venv/bin/ruff" check addon backend contracts scripts tests
           "$RUNNER_TEMP/agama-venv/bin/python" -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Check locked license inventory and current vulnerability advisories
+        run: |
+          "$RUNNER_TEMP/agama-venv/bin/python" scripts/review_licenses.py
+          "$RUNNER_TEMP/agama-venv/bin/python" scripts/audit_dependencies.py
       - name: Obtain verified Blender 4.5.16 LTS
         working-directory: ${{ runner.temp }}
         run: |
@@ -112,3 +117,5 @@ jobs:
         env:
           AGAMA_LAB_SUDO: "1"
         run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_memory.py --skills --pg-bin "$(pg_config --bindir)" --blender "$AGAMA_CI_BLENDER"'
+      - name: Verify the internal release candidate receipt
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/release_receipt.py'

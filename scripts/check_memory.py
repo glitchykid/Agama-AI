@@ -101,6 +101,9 @@ def check(pg_bin, blender, skills=False, accounts=False, billing=False, beta=Fal
                     run("-m", "backend.accounts", "migrate", "--noinput")
                     run("-m", "tests.beta_acceptance", "--restored")
                     print(f"BACKUP AND RESTORE PASSED in {monotonic() - start:.2f} seconds", flush=True)
+                    from rollout_drill import rehearse
+
+                    rehearse(ROOT, folder, env)
                     return
                 if billing:
                     run("-m", "tests.billing_acceptance", *([str(blender)] if accounts else []))

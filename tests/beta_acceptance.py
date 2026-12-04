@@ -28,6 +28,19 @@ def restored(write=False):
         Run,
     )
 
+    from backend.billing.models import Entry, Receipt, SandboxDelivery, Subscription
+    from backend.billing.provider import PLANS
+    from backend.billing.subscriptions import deliver, issue
+
+    if write:
+        sub = Subscription.objects.create(user=BetaInvite.objects.get(user__isnull=False).user)
+        issue(sub.pk, 0, "paid", "sample-a", uuid4())
+    # Retry the same signed sandbox event across restore and the application rollback.
+    delivery = SandboxDelivery.objects.get()
+    deliver(delivery)
+    assert Receipt.objects.filter(event_id=delivery.id).count() == 1
+    entry = Entry.objects.get()
+    assert entry.kind == "grant" and entry.available == PLANS["sample-a"].credits
     assert BetaCohort.objects.get(pk=1).capacity == 2
     assert BetaFeedback.objects.filter(message="One voluntary note.").count() == 1
     assert BetaInvite.objects.filter(user__isnull=False).count() == 1
