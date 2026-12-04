@@ -108,6 +108,24 @@ def steps():
     yield
     assert region.active_panel_category == "Agama AI" and ctx.window_manager.agama_render.width > 0
     assert bpy.ops.agama.present.poll()
+    session.mode = "ORGANIC"
+    ctx.window_manager.agama_organic.study = "figure"
+    area.tag_redraw()
+    yield
+    previous = set(ctx.scene.objects.keys())
+    with ctx.temp_override(window=window, area=area):
+        assert bpy.ops.ed.undo_push(message="Before organic figure") == {'FINISHED'}
+        assert bpy.ops.agama.organic_build('EXEC_DEFAULT', True) == {'FINISHED'}
+    new_objects = set(ctx.scene.objects.keys()) - previous
+    assert any(ctx.scene.objects[name].type == 'ARMATURE' for name in new_objects)
+    with ctx.temp_override(window=window, area=area):
+        assert bpy.ops.ed.undo() == {'FINISHED'}
+    yield
+    assert set(ctx.scene.objects.keys()) == previous
+    with ctx.temp_override(window=window, area=area):
+        assert bpy.ops.ed.redo() == {'FINISHED'}
+    yield
+    assert set(ctx.scene.objects.keys()) == previous | new_objects
     Path("ui-passed").touch()
     print("BLENDER UI PASSED", bpy.app.version_string, flush=True)
 

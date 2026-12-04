@@ -51,6 +51,8 @@ python -m unittest discover -s tests -p "test_*.py"
 python scripts/check_blender.py --organic --blender blender
 ```
 
+On a machine with a display, run `python scripts/check_blender.py --ui --blender blender` to open the installed panel, build the humanoid and verify that Undo and Redo remove and restore the complete assembly.
+
 The installed ZIP constructs both the baseline and candidate for each task. Geometry and pose measurements come from Blender. Distances below use Blender units. The baselines intentionally omit or distort the feature under test.
 
 | Stage and benchmark | Independent acceptance criterion | Baseline → candidate on Blender 4.5.16, Windows x64 |
