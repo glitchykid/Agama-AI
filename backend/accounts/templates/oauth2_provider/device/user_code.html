@@ -1,0 +1,3 @@
+{% extends "oauth2_provider/base.html" %}{% block content %}<h1>Connect Blender</h1>
+<p>Enter the code from your Blender window. Only approve a connection you started.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>Check code</button></form>{% endblock %}

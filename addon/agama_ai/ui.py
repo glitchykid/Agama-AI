@@ -13,7 +13,7 @@ from bpy.app.handlers import persistent
 from . import agent_contract as ac
 from .diagnostics import snapshot, reference_frame, reference_guard
 from . import quality
-from . import game_ui, render_ui
+from . import account_ui, game_ui, render_ui
 from .agent_engine import apply_batch, inspect_asset, root_for
 from .contract import PlanError, fields, integer, number, require
 from .execution import execute_plan
@@ -337,6 +337,7 @@ class AGAMA_PG_session(bpy.types.PropertyGroup):
         ('BRIEF', "Dimensional brief", "Test the agent loop with a dimensioned part list"),
         ('LIVE', "Server AI", "Use the configured language model"),
         ('DEMO', "Server demo", "Test the connection with a fixed cube fixture")], options={'SKIP_SAVE'})
+    dev_pairing: bpy.props.BoolProperty(name="Development pairing", default=False, options={'SKIP_SAVE'})
     token: bpy.props.StringProperty(name="Pairing token", subtype='PASSWORD', maxlen=128, options={'SKIP_SAVE'})
     port: bpy.props.IntProperty(name="Local port", default=8765, min=1, max=65535, options={'SKIP_SAVE'})
     share: bpy.props.BoolProperty(name="Include active mesh metrics", default=False, options={'SKIP_SAVE'})
@@ -413,8 +414,9 @@ class AGAMA_OT_request(bpy.types.Operator):
                 raise ValueError("Enable Allow Online Access in Blender Preferences")
             if not session.prompt.strip():
                 raise ValueError("Enter a modeling prompt")
-            if not (32 <= len(session.token) <= 128 and session.token.isascii() and session.token.isalnum()):
-                raise ValueError("Enter the development server pairing token")
+            token = account_ui.credential(session)
+            if not (24 <= len(token) <= 128 and token.isascii() and token.isalnum()):
+                raise ValueError("Connect your account or enter the development pairing token")
             key = uuid4().hex
             presenting = session.mode == "RENDER"
             mode = (context.window_manager.agama_render.source if presenting else session.mode).lower()
@@ -454,7 +456,7 @@ class AGAMA_OT_request(bpy.types.Operator):
             else:
                 request = {"job_id": key, "mode": mode, "prompt": session.prompt,
                            "inspection": planning_summary(context.active_object) if session.share else []}
-            client = PlanningProcess(request, session.token, session.port)
+            client = PlanningProcess(request, token, session.port)
             _pending = Pending(
                 key,
                 mode,
@@ -465,7 +467,7 @@ class AGAMA_OT_request(bpy.types.Operator):
                 asset=asset,
                 observation=rows,
                 stamp=stamp,
-                token=session.token,
+                token=token,
                 port=session.port,
                 has_blockout=bool(rows),
                 prompt=session.prompt,
@@ -502,7 +504,7 @@ class AGAMA_OT_rate(bpy.types.Operator):
         global _pending
         s = ctx.window_manager.agama_session
         try:
-            client = PlanningProcess({"job_id": s.memory_key, "_rating": s.rating}, s.token, s.port)
+            client = PlanningProcess({"job_id": s.memory_key, "_rating": s.rating}, account_ui.credential(s), s.port)
             _pending = Pending(
                 s.memory_key,
                 "rating",
@@ -594,8 +596,7 @@ class AGAMA_PT_modeling(bpy.types.Panel):
         if session.mode == 'OFFLINE':
             controls.label(text="Fixed asset: fantasy dagger")
         else:
-            controls.prop(session, "port")
-            controls.prop(session, "token")
+            account_ui.draw(controls, session)
             if session.mode in ('BRIEF', 'AGENT'):
                 controls.prop(session, "refine")
                 controls.prop(session,"game_limit")
@@ -657,6 +658,8 @@ class AGAMA_PT_modeling(bpy.types.Panel):
 
 
 CLASSES = (
+    account_ui.AGAMA_OT_connect,
+    account_ui.AGAMA_OT_disconnect,
     *render_ui.CLASSES,
     game_ui.AGAMA_PG_game,
     game_ui.AGAMA_OT_game,
@@ -683,6 +686,7 @@ def register():
 
 
 def unregister():
+    account_ui.stop()
     stop_pending()
     game_ui.stop()
     render_ui.stop()

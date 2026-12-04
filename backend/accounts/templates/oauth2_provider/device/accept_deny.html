@@ -1,0 +1,5 @@
+{% extends "oauth2_provider/base.html" %}{% block content %}<h1>Allow {{ application.name }}?</h1>
+<p>Confirm the code matches your Blender window: <strong>{{ view.kwargs.user_code }}</strong>.</p>
+<ul>{% for item in scopes_descriptions %}<li>{{ item }}</li>{% endfor %}</ul>
+<form method="post">{% csrf_token %}<button name="action" value="accept">Allow device</button>
+<button name="action" value="deny">Deny</button></form>{% endblock %}

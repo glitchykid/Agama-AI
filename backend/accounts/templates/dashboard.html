@@ -1,0 +1,19 @@
+{% extends "allauth/layouts/base.html" %}{% block content %}
+<h1>Your workspace</h1><p>{{ user.email }}</p>
+<nav><a href="{% url 'account_change_password' %}">Change password</a><a href="{% url 'account_email' %}">Manage email</a>
+{% if perms.agama_accounts.view_totals %}<a href="/account/service/">Service totals</a>{% endif %}</nav>
+<section><h2>Usage</h2><p>{{ totals.jobs }} jobs · {{ totals.elapsed|default_if_none:"0" }} ms of job time</p>
+<p>Reported input / output tokens: {{ totals.inputs|default_if_none:"—" }} / {{ totals.outputs|default_if_none:"—" }}.
+Estimated provider cost (USD): {{ totals.cost|floatformat:5|default:"—" }}.</p><small>Totals include available measurements only.</small></section>
+<section><h2>Job history</h2>{% if page %}<div class="table"><table><tr><th>Started (UTC)</th><th>Job ID</th><th>Workflow</th><th>Status</th></tr>
+{% for job in page %}<tr><td>{{ job.started|date:"Y-m-d H:i" }}</td><td><code>{{ job.key }}</code></td><td>{{ job.mode }}</td><td>{{ job.status }}</td></tr>{% endfor %}</table></div>
+<nav>{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}{% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}</nav>
+{% else %}<p>Your first server-assisted Blender job will appear here.</p>{% endif %}</section>
+<section><h2>Connected devices</h2>{% for device in devices %}<form method="post" action="/account/devices/{{ device.pk }}/revoke/">{% csrf_token %}
+<p>Blender #{{ device.pk }} · connected {{ device.created|date:"Y-m-d H:i" }} UTC · expires {{ device.expires|date:"H:i" }} UTC <button>Revoke access</button></p></form>
+{% empty %}<p>Choose <strong>Connect account</strong> in the Blender extension to pair a device.</p>{% endfor %}</section>
+<details><summary>Delete account</summary><form method="post" action="/account/delete/">{% csrf_token %}
+<p>This permanently deletes your account, sessions, device access, job history, stored modeling experience and private skills.</p>
+<label>Current password <input name="password" type="password" autocomplete="current-password" required></label>
+<p><label><input type="checkbox" name="confirm" value="delete" required> Permanently delete my account and data</label></p>
+<button type="submit">Delete my account</button></form></details>{% endblock %}

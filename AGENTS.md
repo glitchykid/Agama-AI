@@ -81,3 +81,9 @@ Canonical repository: `https://github.com/glitchykid/Agama-AI.git` (`origin`). D
 - For experience changes run `scripts/check_memory.py` against disposable PostgreSQL and Blender as documented. Preserve per-task consent, paired-owner isolation, the review gate and held-out comparison.
 - For skill changes run the Linux `scripts/check_memory.py --skills` suite documented in docs/skill-evolution.md. Only isolated Blender evidence and explicit operator review may activate a private revision.
 - For website changes run the build, type, formatting and browser checks in web/README.md. Link product claims to verified evidence and keep private legal working files outside Git, public routes and the web export.
+
+
+## Account integration checks
+
+- Keep the account host on the numeric loopback origin. The modeling API in account mode must derive the owner from a live, scoped device credential. Keep development pairing as a separate server mode.
+- Run the account acceptance suite in a disposable PostgreSQL cluster after changing login, device grants, usage history or deletion. The account guide describes the installed Blender check and optional browser UI path. Keep credentials out of Blender files, subprocess arguments, test logs and generated artifacts.

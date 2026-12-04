@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "agama_ai"
-version = "0.9.0"
+version = "0.11.0"
 name = "Agama AI"
 tagline = "Plan editable props with a local AI backend and Blender tools"
 maintainer = "Agama AI"
@@ -19,5 +19,5 @@ paths = [
   "modeling.py", "inspector.py", "ui.py", "remote.py", "transport.py", "diagnostics.py", "raster.py",
   "quality.py", "mesh_quality.py", "game_ui.py", "game_worker.py", "game_checks.py",
   "asset_snapshot.py", "render_config.py", "render_ui.py", "render_worker.py", "offline_worker.py",
-  "game_mesh.py", "game_bake.py", "LICENSE",
+  "game_mesh.py", "game_bake.py", "account_ui.py", "device_client.py", "LICENSE",
 ]

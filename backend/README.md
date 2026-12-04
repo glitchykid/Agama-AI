@@ -2,6 +2,8 @@
 
 The FastAPI process runs on the same machine as Blender. It accepts a prompt, gives the configured provider the v1 tool reference and optional Scene Inspector measurements, validates the returned plan and makes it available to the extension. The server requires Python 3.11+ and has no Blender dependency. Start it from the repository root.
 
+Use the account-enabled host for registration, browser device authorization and private job history. [Account setup](../docs/accounts.md)
+
 ## Set up the environment
 
 ```sh
@@ -31,7 +33,7 @@ $env:AGAMA_PROVIDER = "demo"
 python -m backend
 ```
 
-Open **Edit → Preferences → System → Network → Allow Online Access**. In the 3D Viewport open **N → Agama AI**, choose **Server demo**, paste the pairing token, enter a prompt and press **Send and Generate**. The server fixture makes one inset cube. The **Offline demo** remains available with online access disabled.
+Open **Edit → Preferences → System → Network → Allow Online Access**. In the 3D Viewport open **N → Agama AI**, choose **Server demo**, enable **Development pairing**, paste the pairing token, enter a prompt and press **Send and Generate**. The server fixture makes one inset cube. The **Offline demo** remains available with online access disabled.
 
 ## Plan with a real model
 

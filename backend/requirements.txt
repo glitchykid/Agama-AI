@@ -18,3 +18,18 @@ typing-extensions==4.16.0
 typing-inspection==0.4.5
 psycopg[binary]==3.3.9
 tzdata==2026.6; sys_platform == "win32"
+
+# Browser accounts and RFC 8628 device authorization.
+Django==5.2.20
+django-allauth==65.23.1
+django-oauth-toolkit==3.4.2
+asgiref==3.13.0
+sqlparse==0.6.1
+requests==2.34.2
+urllib3==2.8.0
+charset-normalizer==3.5.3
+oauthlib==4.0.1
+jwcrypto==1.6.3
+cryptography==51.0.1
+cffi==2.1.1
+pycparser==3.12

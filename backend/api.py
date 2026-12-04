@@ -63,29 +63,44 @@ class Job:
                     "estimated_usd": self.estimated_usd}}
 
 
-def create_app(settings: Settings | None = None, provider: AIProvider | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, provider: AIProvider | None = None, *, accounts=None) -> FastAPI:
     cfg = settings or Settings.from_env()
     jobs = {}
     agents = {}
+    admission_lock = asyncio.Lock()
     starts = deque()
     requests = deque()
 
     @asynccontextmanager
     async def lifespan(app):
+        if accounts:
+            await accounts.recover()
         async with httpx.AsyncClient(timeout=httpx.Timeout(35, connect=5), trust_env=False,
                                      follow_redirects=False) as client:
             app.state.provider = provider or (DemoProvider() if cfg.provider == "demo" else ChatProvider(cfg, client))
+            sweeper = asyncio.create_task(check_deadlines()) if accounts else None
             try:
                 yield
             finally:
                 tasks = [job.task for pool in (jobs, agents) for job in pool.values()
                          if job.task and not job.task.done()]
+                if sweeper:
+                    tasks.append(sweeper)
                 for task in tasks:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
 
     app = FastAPI(title="Agama AI development API", lifespan=lifespan, docs_url=None,
                   redoc_url=None, openapi_url=None)
+
+    def forget(owner):
+        for pool in (jobs, agents):
+            for key in [key for key in pool if key[0] == owner]:
+                job = pool.pop(key)
+                if job.task:
+                    job.task.cancel()
+
+    app.state.forget = forget
 
     def expire(queue, now):
         while queue and queue[0] <= now - 60:
@@ -104,12 +119,12 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             return JSONResponse({"detail": "request_limit"}, 429)
         requests.append(now)
         auth = request.headers.get("authorization", "")
-        request.state.owner = cfg.principal(auth)
+        request.state.owner = await accounts.principal(auth) if accounts else cfg.principal(auth)
         if request.state.owner is None:
-            return JSONResponse({"detail": "pairing_required"}, 401)
+            return JSONResponse({"detail": "account_login_required" if accounts else "pairing_required"}, 401)
         return await call_next(request)
 
-    async def generate(job, spec):
+    async def generate(job, spec, owner):
         try:
             async with asyncio.timeout(45):
                 reply = await app.state.provider.plan(spec.prompt, [x.model_dump() for x in spec.inspection])
@@ -138,11 +153,21 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
             job.state, job.error = "failed", "planning_failed"
         finally:
             job.finished = time.monotonic()
+            if accounts:
+                await accounts.record(owner, "planner", job.snapshot(spec.job_id, cfg))
+
+    async def check_deadlines():
+        while True:
+            await asyncio.sleep(2)
+            for (owner, key), job in list(agents.items()):
+                if job.state == "awaiting_blender" and time.monotonic() - job.started >= agent.MAX_SECONDS:
+                    job.stop("failed", "task_timeout")
+                    await accounts.record(owner, "agent", job.snapshot(key, cfg))
 
     def prune():
         now = time.monotonic()
         for task in agents.values():
-            if task.state == "awaiting_blender" and now - task.started >= agent.MAX_SECONDS:
+            if not accounts and task.state == "awaiting_blender" and now - task.started >= agent.MAX_SECONDS:
                 task.stop("failed", "task_timeout")
         for pool in (jobs, agents):
             for key in [k for k, j in pool.items() if j.finished is not None and j.finished <= now - 300]:
@@ -181,13 +206,16 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
         prune()
         digest = hashlib.sha256(spec.model_dump_json().encode()).digest()
         key = (request.state.owner, spec.job_id)
-        if key in jobs:
-            if jobs[key].digest != digest:
-                raise HTTPException(409, "job_conflict")
-            return jobs[key].snapshot(spec.job_id, cfg)
-        admit()
-        job = jobs[key] = Job(digest)
-        job.task = asyncio.create_task(generate(job, spec))
+        async with admission_lock:
+            if key in jobs:
+                if jobs[key].digest != digest:
+                    raise HTTPException(409, "job_conflict")
+                return jobs[key].snapshot(spec.job_id, cfg)
+            admit()
+            if accounts:
+                await accounts.begin(key[0], "planner", spec.job_id)
+            job = jobs[key] = Job(digest)
+            job.task = asyncio.create_task(generate(job, spec, key[0]))
         return job.snapshot(spec.job_id, cfg)
 
     def lookup(key):
@@ -206,7 +234,10 @@ def create_app(settings: Settings | None = None, provider: AIProvider | None = N
         if job.state == "planning":
             job.state, job.finished = "cancelled", time.monotonic()
             job.task.cancel()
+            if accounts:
+                await accounts.record(request.state.owner, "planner", job.snapshot(key, cfg))
         return job.snapshot(key, cfg)
 
-    agent.install(app, cfg, agents, admit, Store(cfg.database_url) if cfg.database_url else None)
+    app.state.admission_lock = admission_lock
+    agent.install(app, cfg, agents, admit, Store(cfg.database_url) if cfg.database_url else None, accounts)
     return app

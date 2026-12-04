@@ -21,6 +21,7 @@ session.prompt = (
     "shade cylinder 0.58x0.58x0.11 at 0,0,0.625; "
     "finial cylinder 0.10x0.10x0.05 at 0,0,0.705"
 )
+session.dev_pairing = True
 session.token, session.port = (
     os.environ["AGAMA_TEST_PAIRING"],
     int(os.environ["AGAMA_TEST_PORT"]),

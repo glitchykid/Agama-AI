@@ -350,8 +350,8 @@ def draw(layout, ctx):
     panel.enabled = active is None and ui._pending is None
     panel.prop(s, "source")
     if s.source != "SELECTED":
-        for key in ("port", "token", "prompt"):
-            panel.prop(session, key)
+        ui.account_ui.draw(panel, session)
+        panel.prop(session, "prompt")
         panel.label(
             text="Shares prompt and part metrics with configured AI"
             if s.source == "AGENT"

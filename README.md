@@ -10,9 +10,11 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
-**Phase 10 · commercial website in development.** The English Next.js site has nine public pages with verified Blender artwork. Pricing and hosted accounts are pending. Two legal review pages remain private to a developer checkout. [Run the website and its browser checks](web/README.md)
+**Phase 11 · private accounts and Blender device access.** Register and verify an email, connect Blender through the browser and review your job history, usage, sessions and devices. The account service runs on loopback with PostgreSQL. [Set up and test accounts](docs/accounts.md)
 
-**Extension v0.9.0 · pre-alpha.** The private skill registry mines typed tool sequences from separately authorized tasks. Developers can test, approve, optimize and roll back revisions. The agent can compose published skills in a new model. [Skill evolution and acceptance tests](docs/skill-evolution.md)
+**Commercial website.** The English Next.js site has nine public pages with verified Blender artwork. Pricing and public hosting are pending. Two legal review pages remain private to a developer checkout. [Run the website and its browser checks](web/README.md)
+
+**Extension v0.11.0 · pre-alpha.** The private skill registry mines typed tool sequences from separately authorized tasks. Developers can test, approve, optimize and roll back revisions. The agent can compose published skills in a new model. [Skill evolution and acceptance tests](docs/skill-evolution.md)
 
 Experience Memory stores opt-in modeling evidence in PostgreSQL. The agent can consult the owner's reviewed strategies before planning a related task. On two held-out dimensional briefs, reuse reduced planning from four calls to three with zero outstanding geometric checks. [Setup, privacy controls and comparison](docs/experience-memory.md)
 
@@ -28,18 +30,18 @@ Use Blender 4.5 LTS and Python 3.11 or newer for the developer commands below. B
 python scripts/check_blender.py --blender blender
 ```
 
-This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.9.0.zip`.
+This builds and validates the ZIP using Blender's extension CLI, installs it in a temporary profile, runs the offline background checks and writes the verified package to `dist/agama_ai-0.11.0.zip`.
 
 To build only, create `dist` if needed and run Blender directly.
 
 ```sh
 python -c "from pathlib import Path; Path('dist').mkdir(exist_ok=True)"
 blender --command extension build --source-dir addon/agama_ai --output-dir dist
-blender --command extension validate dist/agama_ai-0.9.0.zip
+blender --command extension validate dist/agama_ai-0.11.0.zip
 ```
 
 1. In Blender, open **Edit → Preferences → Get Extensions**.
-2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.9.0.zip`.
+2. Open the upper-right menu, choose **Install from Disk**, and select `dist/agama_ai-0.11.0.zip`.
 3. Ensure **Agama AI** is enabled in **Preferences → Add-ons**. [Blender 4.5 installation guide](https://docs.blender.org/manual/en/4.5/editors/preferences/extensions.html)
 
 ## Choose a planner
@@ -50,7 +52,7 @@ blender --command extension validate dist/agama_ai-0.9.0.zip
 | **Game Ready** | Select an Agama part, choose an output directory and export settings, then **Prepare and export**. The offline worker validates the package before publishing it to a new folder. |
 | **Autonomous AI** | Decomposes a free-text request through the configured language model and plans the next tool batch from Blender's measurements. Both token rates are required. |
 | **Dimensional brief** | Exercises the same task loop locally with a deterministic solver for text part lists and resize requests. Use the demo server. |
-| **Server AI** | Plans from the user's text through the configured real model. Select the local port, paste the development pairing token, then **Send and Generate**. Enable Blender online access. |
+| **Server AI** | Plans from the user's text through the configured real model. Select the local port and connect your account (or enable **Development pairing** for the legacy server), then **Send and Generate**. Enable Blender online access. |
 | **Server demo** | Exercises the same HTTP/job/Undo path with a fixed inset cube and zero model tokens. |
 | **Offline demo** | Builds the original four-part decorative dagger locally. |
 
@@ -110,7 +112,7 @@ The [architecture notes](docs/architecture.md) describe the path from provider t
 
 ## Known limitations
 
-- The two original demo modes produce fixed assets. Dimensional brief mode requires explicit dimensions, primitive shapes and placements. Free-text decomposition and artistic quality require evaluation with a real model. The development backend uses owner-scoped loopback pairing and keeps active task state in memory. Opt-in experience persists in PostgreSQL.
+- The two original demo modes produce fixed assets. Dimensional brief mode requires explicit dimensions, primitive shapes and placements. Free-text decomposition and artistic quality require evaluation with a real model. The development backend supports browser-authorized devices and legacy development pairing and keeps active task state in memory. Opt-in experience persists in PostgreSQL.
 - The first contract supports job-owned meshes, one live modifier per object and one assigned material per mesh. Face references follow the current base mesh's ordering.
 - Game Ready checks UV layout, baked maps and exported static mesh files. Mesh self-intersections, global normal orientation, artistic suitability and in-engine rendering or physics require separate review.
 - Demo assets appear at the origin. Live placement follows the validated model plan. Hardware benchmarks and broad platform validation remain open.

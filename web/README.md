@@ -1,6 +1,6 @@
 # Agama AI commercial website
 
-This is the English product site for the pre-alpha Blender extension. It uses Next.js App Router and TypeScript to render complete HTML at build time. Assets, fonts and navigation are local to the export. The material/topology viewer hydrates a small client component. The site has no account service, analytics, checkout, contact form or access to the modeling service.
+This is the English product site for the pre-alpha Blender extension. It uses Next.js App Router and TypeScript to render complete HTML at build time. Assets, fonts and navigation are local to the export. The material/topology viewer hydrates a small client component. The public export contains no customer data. Local account pages are served by the account-enabled Python host.
 
 ## Develop and preview
 
@@ -35,7 +35,7 @@ The Playwright suite serves the built export and checks desktop and mobile Chrom
 
 The home page and eight named sections cover Features, Showcase, Pricing, Download, Documentation, FAQ, Changelog and Contact. Public titles, descriptions, navigation targets and development evidence live in `content/site.ts`. English page bodies are in `content/en/`. Share a translated dictionary with the same type, provide translated editorial components and add locale-prefixed routes and alternate URLs when introducing another language. UI primitives and CSS design tokens are shared. Keep the launch locale in sync with the document language.
 
-The site header accepts the current primary navigation action from the locale configuration. A later account integration can supply a verified dashboard destination through this boundary. Authentication, entitlements, subscription state and payment secrets belong on a separate authenticated service. Keep the public static export independent of customer state.
+The site header accepts the current primary navigation action from the locale configuration. Set `AGAMA_ACCOUNTS_ENABLED=1` during the build to link to the local dashboard at `/account/`. Serve that build with the account-enabled host. [Account setup](../docs/accounts.md) Keep the public static export independent of customer state.
 
 A build without `AGAMA_SITE_ORIGIN` requests no indexing. For an approved public origin, set the variable to the bare HTTPS origin at build time. The build emits absolute canonical links, social preview metadata, robots rules and a sitemap containing only public routes. No domain has been selected.
 

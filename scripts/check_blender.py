@@ -66,6 +66,9 @@ def check(
                 raise RuntimeError("Unexpected ZIP contents or CRC failure")
         run("-c", "extension", "install-file", "--repo", "user_default", "--enable", archive)
         run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_smoke.py")
+        if "AGAMA_TEST_APPROVAL_FILE" in os.environ and os.getenv("AGAMA_TEST_PRIVATE_DB") == "1":
+            run("--python-exit-code", "1", "--python", ROOT / "tests/blender_account.py", online=True,
+                overrides={k: os.environ[k] for k in ("AGAMA_TEST_APPROVAL_FILE", "AGAMA_ACCOUNT_PORT")})
         if memory:
             if os.getenv("AGAMA_TEST_PRIVATE_DB") != "1":
                 raise ValueError("Run scripts/check_memory.py with its disposable PostgreSQL database")

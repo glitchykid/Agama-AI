@@ -329,14 +329,17 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).digest()
 
 
-def install(app, cfg, tasks, admit, store=None):
+def install(app, cfg, tasks, admit, store=None, accounts=None):
     library = memory_api.Library(store)
     library.install(app, tasks, body)
 
     async def deliver(job, owner, key):
         if job.capture and job.finished is not None and not job.archived:
             await library.archive(owner, key, job, cfg)
-        return job.snapshot(key, cfg)
+        snapshot = job.snapshot(key, cfg)
+        if accounts and job.finished is not None:
+            await accounts.record(owner, "agent", snapshot)
+        return snapshot
 
     def lookup(key):
         if key not in tasks:
@@ -383,7 +386,13 @@ def install(app, cfg, tasks, admit, store=None):
                     pass
 
         job.state = "planning"
-        job.task = asyncio.create_task(plan())
+        async def metered_plan():
+            try:
+                await plan()
+            finally:
+                await accounts.record(owner, "agent", job.snapshot(key, cfg))
+
+        job.task = asyncio.create_task(metered_plan() if accounts else plan())
 
     @app.post("/v2/tasks", status_code=202)
     async def start(request: Request):
@@ -430,27 +439,30 @@ def install(app, cfg, tasks, admit, store=None):
         fingerprint = digest(data)
         owner = request.state.owner
         task_key = (owner, key)
-        if task_key in tasks:
-            job = lookup(task_key)
-            if job.digest != fingerprint:
-                raise HTTPException(409, "job_conflict")
-        else:
-            admit()
-            job = tasks[task_key] = AgentTask(
-                fingerprint,
-                data["prompt"],
-                data["observation"],
-                data["editing"],
-                data["observation"],
-                category=memory.get("category", ""),
-                capture=memory.get("capture", False),
-                recall=memory.get("recall", False),
-                review_requested=review,
-                review_stage=stage,
-                quality_requested=data.get("quality", False),
-                triangle_budget=data.get("triangle_budget"),
-            )
-            schedule(job, owner, key)
+        async with app.state.admission_lock:
+            if task_key in tasks:
+                job = lookup(task_key)
+                if job.digest != fingerprint:
+                    raise HTTPException(409, "job_conflict")
+            else:
+                admit()
+                if accounts:
+                    await accounts.begin(owner, "agent", key)
+                job = tasks[task_key] = AgentTask(
+                    fingerprint,
+                    data["prompt"],
+                    data["observation"],
+                    data["editing"],
+                    data["observation"],
+                    category=memory.get("category", ""),
+                    capture=memory.get("capture", False),
+                    recall=memory.get("recall", False),
+                    review_requested=review,
+                    review_stage=stage,
+                    quality_requested=data.get("quality", False),
+                    triangle_budget=data.get("triangle_budget"),
+                )
+                schedule(job, owner, key)
         return await deliver(job, owner, key)
 
     @app.post("/v2/tasks/{key}/feedback", status_code=202)

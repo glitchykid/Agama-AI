@@ -52,6 +52,7 @@ def steps():
     if os.getenv("AGAMA_TEST_MODE") == "demo":
         session = ctx.window_manager.agama_session
         session.mode, session.share = 'DEMO', True
+        session.dev_pairing = True
         session.token = os.environ["AGAMA_TEST_PAIRING"]
         session.port = int(os.environ["AGAMA_TEST_PORT"])
         with ctx.temp_override(window=window, area=area):

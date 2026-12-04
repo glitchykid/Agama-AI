@@ -32,6 +32,7 @@ ERRORS = {
     "invalid_brief": "Check the dimensional brief and the selected part IDs",
     "task_timeout": "Task deadline exceeded",
     "iteration_budget": "Task reached its planning round limit",
+    "account_login_required": "Reconnect your account in Blender",
     "pairing_required": "Check the development pairing token",
     "provider_mode_mismatch": "Select the mode configured on the server",
     "job_limit": "Server job limit reached. Try again later",

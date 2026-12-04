@@ -12,11 +12,11 @@ from .contract import PlanError, decode_json, fields, parse_plan, require
 from .transport import ERRORS, MAX_REPLY
 
 
-def worker(argument, output):
+def worker(argument, output, *, script="transport.py"):
     env = {k: v for k, v in os.environ.items() if k.upper() in
                {"SYSTEMROOT", "WINDIR", "TMP", "TEMP", "TMPDIR", "LANG", "LC_ALL", "LD_LIBRARY_PATH",
                 "DYLD_LIBRARY_PATH", "PATH"}}
-    return subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).with_name("transport.py")), argument],
+    return subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).with_name(script)), argument],
                             stdin=subprocess.PIPE, stdout=output, stderr=subprocess.DEVNULL, env=env,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 

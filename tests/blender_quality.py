@@ -19,6 +19,7 @@ modeling = importlib.import_module(PREFIX + "modeling")
 raster = importlib.import_module(PREFIX + "raster")
 session = bpy.context.window_manager.agama_session
 session.mode, session.refine = "BRIEF", True
+session.dev_pairing = True
 session.token, session.port = os.environ["AGAMA_TEST_PAIRING"], int(os.environ["AGAMA_TEST_PORT"])
 ctx = bpy.context
 sentinel = ctx.active_object

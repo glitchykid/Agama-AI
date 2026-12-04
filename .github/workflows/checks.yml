@@ -56,6 +56,23 @@ jobs:
           echo "AGAMA_CI_BLENDER=$runtime/blender-4.5.16-linux-x64/blender" >> "$GITHUB_ENV"
       - name: Build, install and run Blender integration checks
         run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_blender.py --planner demo --agent brief --game --render --blender "$AGAMA_CI_BLENDER"'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build the account-enabled website
+        working-directory: web
+        env:
+          AGAMA_ACCOUNTS_ENABLED: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Verify signup, browser approval, account isolation and revocation
+        env:
+          AGAMA_TEST_ACCOUNT_BROWSER: chrome
+        run: '"$RUNNER_TEMP/agama-venv/bin/python" scripts/check_memory.py --accounts --pg-bin "$(pg_config --bindir)" --blender "$AGAMA_CI_BLENDER"'
       - name: Prepare the isolated skill worker
         run: command -v bwrap || (sudo apt-get update -qq && sudo apt-get install -y bubblewrap)
       - name: Compare memory, evaluate private skill versions and compose a held-out asset

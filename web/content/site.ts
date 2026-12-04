@@ -29,7 +29,10 @@ type Dictionary = {
 };
 export const en = {
   locale: "en",
-  headerAction: { href: "/download/", label: "Get the extension" },
+  headerAction:
+    process.env.AGAMA_ACCOUNTS_ENABLED === "1"
+      ? { href: "/account/", label: "Your account" }
+      : { href: "/download/", label: "Get the extension" },
   pages: {
     features: {
       title: "Features",
@@ -148,7 +151,7 @@ export const questions = [
   ],
   [
     "When can I subscribe?",
-    "Plans, quotas and prices are pending. The commercial site currently accepts no payments or account registrations.",
+    "Plans, quotas and prices are pending. Paid subscriptions are not yet available.",
   ],
   [
     "Does Agama train on my models?",

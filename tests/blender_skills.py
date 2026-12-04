@@ -12,6 +12,7 @@ ui = importlib.import_module("bl_ext.user_default.agama_ai.ui")
 transport = importlib.import_module("bl_ext.user_default.agama_ai.transport")
 session = bpy.context.window_manager.agama_session
 session.mode, session.category = "BRIEF", "display"
+session.dev_pairing = True
 session.token, session.port = (
     os.environ["AGAMA_TEST_PAIRING"],
     int(os.environ["AGAMA_TEST_PORT"]),

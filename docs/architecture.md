@@ -83,4 +83,9 @@ The server resolves per-owner immutable skill revisions to ordinary v2 tools bef
 
 ## Commercial website
 
-Next.js App Router and TypeScript pre-render the English product pages in the web directory. Static hosting keeps public browsing independent of Blender, backend availability and user data. A shared layout and typed navigation action provide an entry point for future account integration. Owner-approved origins control indexing. Legal drafts are local files outside the route tree, source control and static export. [Website guide](../web/README.md)
+Next.js App Router and TypeScript pre-render the English product pages in the web directory. Static hosting keeps public browsing independent of Blender, backend availability and user data. A shared layout and typed navigation action provide an entry point for the optional account-enabled host. Owner-approved origins control indexing. Legal drafts are local files outside the route tree, source control and static export. [Website guide](../web/README.md)
+
+
+## Browser accounts and modeling identity
+
+The optional single-process host dispatches account pages and device authorization to Django, modeling APIs to FastAPI, and public pages to the static Next.js export. Django and allauth own password hashing, CSRF, email flows and web sessions. Django OAuth Toolkit issues a scoped token for each browser-approved Blender connection. FastAPI maps its digest to a verified account on every request. Each admission creates a PostgreSQL history row with a unique owner, workflow and job ID. Background work records measured usage, including tasks whose clients disconnect. The extension receives credentials through anonymous pipes and holds the access token in process memory. A separate support permission grants aggregate status counts. [Setup, design boundaries and tests](accounts.md)

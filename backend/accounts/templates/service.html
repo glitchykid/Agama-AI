@@ -1,0 +1,2 @@
+{% extends "allauth/layouts/base.html" %}{% block content %}<h1>Service totals</h1>
+<ul>{% for row in totals %}<li>{{ row.status }} · {{ row.count }} jobs</li>{% empty %}<li>No jobs recorded.</li>{% endfor %}</ul>{% endblock %}

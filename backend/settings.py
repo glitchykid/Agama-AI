@@ -28,18 +28,18 @@ class Settings:
         credential = authorization.removeprefix("Bearer ")
         if authorization == credential or not credential.isascii():
             return None
-        if hmac.compare_digest(credential, self.token):
+        if self.token and hmac.compare_digest(credential, self.token):
             return self.owner
         return self.pairings.get(hashlib.sha256(credential.encode()).hexdigest())
 
     @classmethod
-    def from_env(cls):
-        token = os.getenv("AGAMA_DEV_TOKEN", "")
-        if not (32 <= len(token) <= 128 and token.isascii() and token.isalnum()):
+    def from_env(cls, *, accounts=False):
+        token = "" if accounts else os.getenv("AGAMA_DEV_TOKEN", "")
+        if not accounts and not (32 <= len(token) <= 128 and token.isascii() and token.isalnum()):
             raise ValueError("Set AGAMA_DEV_TOKEN to 32–128 random ASCII letters or digits")
         dsn = os.getenv("AGAMA_DATABASE_URL", "")
-        owner = os.getenv("AGAMA_MEMORY_OWNER", "" if dsn else "local")
-        others = json.loads(os.getenv("AGAMA_EXTRA_PAIRINGS", "{}"))
+        owner = "local" if accounts else os.getenv("AGAMA_MEMORY_OWNER", "" if dsn else "local")
+        others = {} if accounts else json.loads(os.getenv("AGAMA_EXTRA_PAIRINGS", "{}"))
         if (
             not isinstance(others, dict)
             or len(others) > 32

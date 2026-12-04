@@ -10,6 +10,7 @@ ui = importlib.import_module("bl_ext.user_default.agama_ai.ui")
 session = bpy.context.window_manager.agama_session
 mode = os.environ["AGAMA_TEST_MODE"]
 session.mode = 'LIVE' if mode == "live" else 'DEMO'
+session.dev_pairing = True
 session.token = os.environ["AGAMA_TEST_PAIRING"]
 session.port = int(os.environ["AGAMA_TEST_PORT"])
 session.share = True

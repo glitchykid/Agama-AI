@@ -157,6 +157,10 @@ class Store:
             ).fetchone()[0]:
                 raise ValueError("Experience storage requires an ordinary PostgreSQL role")
             if owner is not None:
+                if owner.startswith("acct:") and not conn.execute(
+                    "SELECT id FROM auth_user WHERE id=%s FOR KEY SHARE", (int(owner[5:]),)
+                ).fetchone():
+                    raise ValueError("Account no longer exists")
                 conn.execute("SELECT set_config('agama.owner', %s, true)", (owner,))
             yield conn
 

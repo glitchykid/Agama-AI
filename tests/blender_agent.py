@@ -18,6 +18,7 @@ engine = importlib.import_module("bl_ext.user_default.agama_ai.agent_engine")
 session = bpy.context.window_manager.agama_session
 live = os.environ["AGAMA_TEST_MODE"] == "live"
 session.mode = "AGENT" if live else "BRIEF"
+session.dev_pairing = True
 session.token, session.port = os.environ["AGAMA_TEST_PAIRING"], int(os.environ["AGAMA_TEST_PORT"])
 fixtures = json.loads((Path(__file__).parent / "fixtures/agent_prompts.json").read_text())
 user_cube = bpy.context.active_object
