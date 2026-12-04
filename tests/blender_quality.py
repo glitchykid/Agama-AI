@@ -49,6 +49,16 @@ def run(prompt):
     return json.loads(session.quality_json)
 
 
+research_probes = []
+
+
+def probe(name, report):
+    first = report["checkpoints"][0]
+    research_probes.append({"fixture":name,"before":first["before"],
+                            "sequence":[cmd["tool"] for cmd in first["commands"]],
+                            "remaining":len(report["remaining"]),"repairs":report["assessment"]["repairs"]})
+
+
 for case in cases:
     job = fixture(case["parts"])
     if case["damage"] == "topology":
@@ -73,6 +83,7 @@ for case in cases:
     left_mesh = originals["left"].data if "left" in originals else None
     report = run(case["brief"])
     assert report["status"] == "completed" and not report["remaining"], (session.detail, report)
+    probe(case["case"], report)
     checkpoints = report["checkpoints"]
     before = checkpoints[0]["before"]
     assert set(case["expected"]) <= before.keys(), (case, before)
@@ -190,4 +201,7 @@ assert report["status"] == "completed" and not report["remaining"],report
 assert report["checkpoints"][0]["before"]["asset/triangle_budget"] > 0
 assert job.objects["body"].modifiers[0].type == "DECIMATE" and job.objects["body"].data == mesh
 assert engine.inspect_asset(ctx,job.id)[0][0]["triangles"] <= 32
+probe("dense box", report)
+Path("repair-probes.json").write_text(json.dumps({"blender":bpy.app.version_string,
+    "provider":"deterministic-brief","probes":research_probes}, indent=2),encoding="utf-8")
 print("INSTALLED SELF-CORRECTION PASSED", bpy.app.version_string, flush=True)

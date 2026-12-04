@@ -10,6 +10,8 @@ Agama AI is a planned commercial Blender extension and subscription service for 
 
 ## Development status
 
+**Phase 16 / offline fine-tuning research.** A private dataset builder, paired repair-policy benchmark, bounded LoRA worker and shadow registry are available. Four replayed technical repairs were already solved by existing tools. The approved training corpus currently contains zero examples. [Reproduce the decision and experiment](docs/neural-fine-tuning.md)
+
 **Phase 15 / 1.1.0-rc.1 organic modeling study.** Build, pose and inspect editable organic models in Blender. Four independent tests measure form, proportions, facial relief and wing coverage. [Organic Modeling workflow, benchmarks and provenance](docs/organic-modeling.md)
 
 **Phase 14 / 1.0.0-rc.1 · internal release candidate.** The reviewed extension can be installed, upgraded and rolled back in a supervised Blender environment. Public sales remain on hold. [Release changes](CHANGELOG.md) · [Audit and launch blockers](docs/release-audit.md) · [Operator runbook](docs/release-operations.md)
@@ -110,6 +112,7 @@ Phase 03 background and windowed tests ran on Windows x64 with Blender 4.5.16 LT
 | `backend/` | Loopback FastAPI service, asynchronous provider adapters, job lifecycle, server configuration and setup guide |
 | `contracts/v1/` | Wire format reference and executable example |
 | `contracts/v2/` | Agent decision and observation validation, planning reference and acceptance criteria |
+| `research/tuning/` | Offline dataset, benchmark, LoRA worker and private shadow registry |
 | `scripts/` | Reproducible build, installation and integration runner |
 | `tests/` | Standard-library unit tests, Blender background checks and windowed Undo/Redo check |
 | `.github/workflows/` | CI checks |

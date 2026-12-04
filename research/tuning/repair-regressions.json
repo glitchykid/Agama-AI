@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "blender": "4.5.16 LTS",
+  "rows": [
+    {
+      "fixture": "damaged pedestal",
+      "input": {
+        "category": "other",
+        "defects": [
+          [
+            "base_shape",
+            "small",
+            1
+          ],
+          [
+            "degenerate_faces",
+            "small",
+            1
+          ],
+          [
+            "inconsistent_winding_edges",
+            "medium",
+            1
+          ],
+          [
+            "loose_vertices",
+            "small",
+            1
+          ]
+        ],
+        "previous": []
+      },
+      "answer": [
+        "mesh.clean"
+      ]
+    },
+    {
+      "fixture": "colliding sensors with missing cap",
+      "input": {
+        "category": "other",
+        "defects": [
+          [
+            "center_x",
+            "large",
+            1
+          ],
+          [
+            "center_y",
+            "medium",
+            1
+          ],
+          [
+            "center_z",
+            "medium",
+            1
+          ],
+          [
+            "contacts",
+            "small",
+            1
+          ],
+          [
+            "missing",
+            "small",
+            1
+          ],
+          [
+            "proportions",
+            "small",
+            1
+          ],
+          [
+            "size_z",
+            "large",
+            1
+          ],
+          [
+            "symmetry",
+            "small",
+            1
+          ]
+        ],
+        "previous": []
+      },
+      "answer": [
+        "primitive.create",
+        "object.transform"
+      ]
+    },
+    {
+      "fixture": "asymmetric bookends",
+      "input": {
+        "category": "other",
+        "defects": [
+          [
+            "base_shape",
+            "small",
+            1
+          ],
+          [
+            "symmetry",
+            "small",
+            1
+          ]
+        ],
+        "previous": []
+      },
+      "answer": [
+        "mesh.fit_mirror"
+      ]
+    },
+    {
+      "fixture": "dense box",
+      "input": {
+        "category": "other",
+        "defects": [
+          [
+            "triangle_budget",
+            "large",
+            1
+          ]
+        ],
+        "previous": []
+      },
+      "answer": [
+        "modifier.decimate"
+      ]
+    }
+  ]
+}

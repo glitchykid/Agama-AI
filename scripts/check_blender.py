@@ -172,6 +172,7 @@ def check(
                 with planning_server("demo") as repair_pairing:
                     env.update(repair_pairing)
                     run("--python-exit-code", "1", "--python", ROOT / "tests" / "blender_quality.py", online=True)
+                    shutil.copyfile(temp / "repair-probes.json", ROOT / "dist/repair-probes.json")
         shutil.copyfile(archive, ROOT / "dist" / filename)
         shutil.copyfile(pin, ROOT / "dist" / pin.name)
     print(f"Verified package: {ROOT / 'dist' / filename}")

@@ -102,3 +102,7 @@ PostgreSQL serializes seat reservations and redemption. The account host checks 
 ## Organic modeling and rigging
 
 The server validates the organic.loft tool through the standalone v2 contract. Blender creates an editable mesh inside the existing transactional asset scope. The separate local guide describes ordered landmarks, semantic roles, parent segments, sculpt fields, mirrored structures, wing rails and ratio constraints. One construction path produces a dense source, projected cage and armature with normalized weights. Isolating each build preserves existing assets and lets artists compare rest shapes and posed results. [Guide format, topology, limits and benchmarks](organic-modeling.md)
+
+## Phase 16 / Neural fine-tuning research
+
+The research CLI reads explicitly released, externally reviewed experience exports. It projects them into coarse repair measurements and labels. A supervised offline worker learns adapters separately from the Blender extension and hosted planner. Dataset snapshots and model artifacts are content-addressed. The experiment registry owns a private shadow pointer and records allocation consumption, held-out exposure, promotion and rollback. [Admission policy, architecture and evaluation](neural-fine-tuning.md)

@@ -69,3 +69,7 @@ No dates, prices, paid providers or production deployments have been selected.
 ## Phase 15 / Organic Modeling studies
 
 Four local benchmarks measure contour, canine landmark ratio, humanoid facial relief and wing coverage. The v2 agent can compose lofts and the local authoring mode binds reviewed guides to deforming cages. Broader species coverage, welded branching topology, facial articulation and independent expert review are open. [Stage gates and measured evidence](docs/organic-modeling.md)
+
+## Phase 16 / Neural fine-tuning research
+
+The weight-change hypothesis remains unproven. A research-only worker compares rules, retrieval, base prompts and LoRA on independently reviewed repair checkpoints. The next gate requires authorized families across train, validation and fresh held-out tests, followed by blinded Blender replay. [Experiment protocol](docs/neural-fine-tuning.md)

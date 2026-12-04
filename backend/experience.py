@@ -11,22 +11,13 @@ import statistics
 import psycopg
 from psycopg.types.json import Jsonb
 
+from contracts.v2.revision import TOOL_VERSION
 from contracts.v2 import quality
 from contracts.v2.agent_contract import deviations
 
 CATEGORIES = ("furniture", "display", "lighting", "vessel", "mechanical", "other")
 VERSION = 1
 ROOT = Path(__file__).resolve().parents[1]
-TOOL_VERSION = hashlib.sha256(
-    b"".join(
-        (ROOT / name).read_bytes().replace(b"\r\n", b"\n")
-        for name in (
-            "contracts/v1/contract.py",
-            "contracts/v2/agent_contract.py",
-            "contracts/v2/quality.py",
-        )
-    )
-).hexdigest()
 
 
 def signature(value):

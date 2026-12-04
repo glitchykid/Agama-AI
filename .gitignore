@@ -11,3 +11,10 @@ dist/
 !.env.example
 .DS_Store
 Thumbs.db
+
+# Private ML inputs, experimental snapshots and adapters
+/tuning-vault/
+/tuning-work/
+*.safetensors
+*.pt
+*.pth
